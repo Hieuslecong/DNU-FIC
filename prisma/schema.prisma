@@ -68,9 +68,10 @@ model Semester {
   weeks            AcademicWeek[]
   lecturerProfiles LecturerSemesterProfile[]
   policyVersions   PolicyVersion[]
-  courseSections   CourseSection[]
-  assignments      TeachingAssignment[]
-  importBatches    ImportBatch[]
+  courseSections     CourseSection[]
+  assignments        TeachingAssignment[]
+  importBatches      ImportBatch[]
+  scheduleExceptions ScheduleException[]
 
   @@unique([academicYearId, code], map: "uq_semesters_year_code")
   @@map("semesters")
@@ -179,9 +180,10 @@ model User {
   sessions         UserSession[]
   verifiedProfiles LecturerSemesterProfile[] @relation("ProfileVerifier")
   approvedPolicies PolicyVersion[]           @relation("PolicyApprover")
-  uploadedImports  ImportBatch[]             @relation("ImportUploader")
-  approvedImports  ImportBatch[]             @relation("ImportApprover")
-  auditLogs        AuditLog[]                @relation("AuditActor")
+  uploadedImports    ImportBatch[]             @relation("ImportUploader")
+  approvedImports    ImportBatch[]             @relation("ImportApprover")
+  scheduleExceptions ScheduleException[]
+  auditLogs          AuditLog[]                @relation("AuditActor")
 
   @@map("users")
 }
@@ -318,7 +320,8 @@ model Room {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  assignments TeachingAssignment[]
+  assignments        TeachingAssignment[]
+  scheduleExceptions ScheduleException[]
 
   @@map("rooms")
 }
@@ -355,8 +358,9 @@ model TeachingAssignment {
   courseSection CourseSection @relation(fields: [courseSectionId], references: [id], onDelete: Restrict)
   lecturer      Lecturer?     @relation(fields: [lecturerId], references: [id], onDelete: SetNull)
   department    Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  room          Room?         @relation(fields: [roomId], references: [id], onDelete: SetNull)
-  importBatch   ImportBatch?  @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  room               Room?               @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  importBatch        ImportBatch?        @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  scheduleExceptions ScheduleException[]
 
   @@unique([semesterId, businessKey], map: "uq_teaching_assignments_sem_bkey")
   @@index([semesterId, lecturerId], map: "ix_ta_semester_lecturer")
@@ -446,4 +450,26 @@ model ImportReconciliationIssue {
 
   @@index([batchId, issueType], map: "ix_import_issues_batch_type")
   @@map("import_reconciliation_issues")
+}
+
+model ScheduleException {
+  id              String    @id @default(uuid()) @db.Uuid
+  semesterId      String    @map("semester_id") @db.Uuid
+  assignmentId    String?   @map("assignment_id") @db.Uuid
+  exceptionType   String    @map("exception_type") @db.VarChar(32)
+  originalDate    DateTime  @map("original_date") @db.Date
+  newDate         DateTime? @map("new_date") @db.Date
+  newSessionOfDay String?   @map("new_session_of_day") @db.VarChar(32)
+  newRoomId       String?   @map("new_room_id") @db.Uuid
+  reason          String?   @db.Text
+  createdById     String?   @map("created_by_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  semester   Semester            @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  assignment TeachingAssignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  newRoom    Room?               @relation(fields: [newRoomId], references: [id], onDelete: SetNull)
+  createdBy  User?               @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([semesterId, originalDate], map: "ix_schedule_exceptions_sem_date")
+  @@map("schedule_exceptions")
 }

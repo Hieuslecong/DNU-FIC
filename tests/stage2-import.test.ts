@@ -146,6 +146,9 @@ describe("DNU-FIC V1.1 Stage 2 — ExcelJS Import Pipeline & Reconciliation (Rea
   beforeEach(async () => {
     resetAllLoginRateLimits();
     // Clean only test semester batches/assignments between tests
+    await prisma.scheduleException.deleteMany({
+      where: { semesterId: { in: [cleanSemesterId, secondSemesterId] } },
+    });
     await prisma.teachingAssignment.deleteMany({
       where: { semesterId: { in: [cleanSemesterId, secondSemesterId] } },
     });
@@ -268,7 +271,12 @@ describe("DNU-FIC V1.1 Stage 2 — ExcelJS Import Pipeline & Reconciliation (Rea
     expect(k20OnlyTa).toBeNull();
 
     // Confirm M1 policy safety: Co huu lecturer remains UNKNOWN / never auto-converted to VERIFIED_M1
-    const synLec = await prisma.lecturer.findUniqueOrThrow({ where: { employeeCode: "SYN-CNTT-001" } });
+    // and home_department (CNTT) is never overwritten by course_department
+    const synLec = await prisma.lecturer.findUniqueOrThrow({
+      where: { employeeCode: "SYN-CNTT-001" },
+      include: { department: true },
+    });
+    expect(synLec.department?.code).toBe("CNTT");
     const lecRes = await facultyDetailGet(
       makeJsonReq(`http://localhost:3001/api/v1/faculty/${synLec.id}`, { token: deanCnttToken }),
       { params: Promise.resolve({ id: synLec.id }) }
@@ -466,6 +474,103 @@ describe("DNU-FIC V1.1 Stage 2 — ExcelJS Import Pipeline & Reconciliation (Rea
       where: { semesterId: secondSemesterId, courseSection: { course: { code: "SYN_TX_FAIL" } } },
     });
     expect(phantomTa).toBeNull();
+
+    // 6. Extended 7-case rollback matrix:
+    // (a) Clean rollback with no edits + (d) related ScheduleException preserved + (f) concurrent approve & rollback
+    const cleanRollBuf = await createSingleRowCnttWorkbook("SYN_CLEAN_RB");
+    const upClean = await uploadImportPost(
+      makeUploadReq("http://localhost:3001/api/v1/imports", adminToken, cleanSemesterId, "clean-rb.xlsx", cleanRollBuf)
+    );
+    const cleanBatch = await upClean.json();
+    const apClean = await importApprovePost(
+      makeJsonReq(`http://localhost:3001/api/v1/imports/${cleanBatch.id}/approve`, {
+        method: "POST",
+        token: adminToken,
+        body: { preview_version: 1 },
+      }),
+      { params: Promise.resolve({ id: cleanBatch.id }) }
+    );
+    expect(apClean.status).toBe(200);
+
+    const cleanTa = await prisma.teachingAssignment.findFirstOrThrow({
+      where: { semesterId: cleanSemesterId, importBatchId: cleanBatch.id },
+    });
+    const relEx = await prisma.scheduleException.create({
+      data: {
+        semesterId: cleanSemesterId,
+        assignmentId: cleanTa.id,
+        exceptionType: "CANCELLED",
+        originalDate: new Date("2026-12-08T00:00:00Z"),
+        reason: "Post-import exception preserved",
+      },
+    });
+
+    // Concurrent approve (stale after apply) + rollback on same batch -> rollback wins 200, approve fails 409
+    const [raceApprove, raceRollback] = await Promise.all([
+      importApprovePost(
+        makeJsonReq(`http://localhost:3001/api/v1/imports/${cleanBatch.id}/approve`, {
+          method: "POST",
+          token: adminToken,
+          body: { preview_version: 1 },
+        }),
+        { params: Promise.resolve({ id: cleanBatch.id }) }
+      ),
+      importRollbackPost(
+        makeJsonReq(`http://localhost:3001/api/v1/imports/${cleanBatch.id}/rollback`, {
+          method: "POST",
+          token: adminToken,
+        }),
+        { params: Promise.resolve({ id: cleanBatch.id }) }
+      ),
+    ]);
+    expect(raceApprove.status).toBe(409);
+    expect(raceRollback.status).toBe(200);
+
+    // Related ScheduleException still exists in DB without cascade deletion
+    const persistedEx = await prisma.scheduleException.findUnique({ where: { id: relEx.id } });
+    expect(persistedEx).not.toBeNull();
+
+    // (c) Newer import batch superseding older batch: rolling back older batch preserves newer assignment
+    const olderBuf = await createSingleRowCnttWorkbook("SYN_SUPERSEDE");
+    const upOld = await uploadImportPost(
+      makeUploadReq("http://localhost:3001/api/v1/imports", adminToken, secondSemesterId, "old.xlsx", olderBuf)
+    );
+    const oldBatch = await upOld.json();
+    await importApprovePost(
+      makeJsonReq(`http://localhost:3001/api/v1/imports/${oldBatch.id}/approve`, {
+        method: "POST",
+        token: adminToken,
+        body: { preview_version: 1 },
+      }),
+      { params: Promise.resolve({ id: oldBatch.id }) }
+    );
+    const superTa = await prisma.teachingAssignment.findFirstOrThrow({
+      where: { semesterId: secondSemesterId, importBatchId: oldBatch.id },
+    });
+    // Simulate a newer batch updating plannedPeriods & taking ownership (importBatchId = newBatch.id)
+    const upNew = await uploadImportPost(
+      makeUploadReq("http://localhost:3001/api/v1/imports", adminToken, secondSemesterId, "new-patch.xlsx", olderBuf)
+    );
+    const newBatch = await upNew.json();
+    await prisma.importBatch.update({ where: { id: newBatch.id }, data: { status: "APPLIED" } });
+    await prisma.teachingAssignment.update({
+      where: { id: superTa.id },
+      data: { importBatchId: newBatch.id, plannedPeriods: 20 },
+    });
+
+    const rbOldRes = await importRollbackPost(
+      makeJsonReq(`http://localhost:3001/api/v1/imports/${oldBatch.id}/rollback`, {
+        method: "POST",
+        token: adminToken,
+      }),
+      { params: Promise.resolve({ id: oldBatch.id }) }
+    );
+    expect(rbOldRes.status).toBe(200);
+    const rbOldBody = await rbOldRes.json();
+    expect(rbOldBody.preserved_superseded).toBe(1);
+    const superTaAfter = await prisma.teachingAssignment.findUniqueOrThrow({ where: { id: superTa.id } });
+    expect(superTaAfter.status).toBe("ACTIVE");
+    expect(Number(superTaAfter.plannedPeriods)).toBe(20);
   });
 
   it("enforces RBAC, CSRF origin, and cross-department authorization on import routes", async () => {

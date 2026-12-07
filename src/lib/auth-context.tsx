@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
 
 export interface ScopeSummary {
@@ -35,18 +36,28 @@ export interface SemesterRead {
   is_active: boolean;
 }
 
+export interface DepartmentRead {
+  id: string;
+  code: string;
+  name: string;
+}
+
 export interface AppContextPayload {
   user: UserSummary;
   active_semester_id: string | null;
   active_semester_code: string | null;
+  departments?: DepartmentRead[];
   policy_status: Record<string, string>;
 }
 
 interface AuthContextValue {
   user: UserSummary | null;
   semesters: SemesterRead[];
+  departments: DepartmentRead[];
   selectedSemesterId: string;
   setSelectedSemesterId: (id: string) => void;
+  selectedWeekNo: number | null;
+  setSelectedWeekNo: (weekNo: number | null) => void;
   policyStatus: Record<string, string>;
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
@@ -57,11 +68,23 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [user, setUser] = useState<UserSummary | null>(null);
   const [semesters, setSemesters] = useState<SemesterRead[]>([]);
-  const [selectedSemesterId, setSelectedSemesterId] = useState<string>("");
+  const [departments, setDepartments] = useState<DepartmentRead[]>([]);
+  const [selectedSemesterId, setSelectedSemesterIdState] = useState<string>("");
+  const [selectedWeekNo, setSelectedWeekNo] = useState<number | null>(null);
   const [policyStatus, setPolicyStatus] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<boolean>(true);
+
+  const setSelectedSemesterId = useCallback((id: string) => {
+    setSelectedSemesterIdState(id);
+    setSelectedWeekNo(null);
+    if (typeof window !== "undefined") {
+      if (id) window.sessionStorage.setItem("dnu_fic_semester_id", id);
+      else window.sessionStorage.removeItem("dnu_fic_semester_id");
+    }
+  }, []);
 
   const refreshContext = useCallback(async () => {
     try {
@@ -71,19 +94,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ]);
       setUser(ctx.user);
       setPolicyStatus(ctx.policy_status);
+      setDepartments(ctx.departments ?? []);
       setSemesters(semList);
-      setSelectedSemesterId((prev) => prev || ctx.active_semester_id || semList[0]?.id || "");
+      const storedId =
+        typeof window !== "undefined" ? window.sessionStorage.getItem("dnu_fic_semester_id") : null;
+      const validStored = storedId && semList.some((s) => s.id === storedId) ? storedId : null;
+      setSelectedSemesterIdState(
+        (prev) => prev || validStored || ctx.active_semester_id || semList[0]?.id || ""
+      );
     } catch {
       setUser(null);
       setSemesters([]);
+      setDepartments([]);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    if (pathname === "/login") {
+      setLoading(false);
+      return;
+    }
     void refreshContext();
-  }, [refreshContext]);
+  }, [pathname, refreshContext]);
 
   const login = useCallback(
     async (username: string, password: string) => {
@@ -106,21 +140,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setSemesters([]);
     setSelectedSemesterId("");
-  }, []);
+  }, [setSelectedSemesterId]);
 
   const value = useMemo(
     () => ({
       user,
       semesters,
+      departments,
       selectedSemesterId,
       setSelectedSemesterId,
+      selectedWeekNo,
+      setSelectedWeekNo,
       policyStatus,
       loading,
       login,
       logout,
       refreshContext,
     }),
-    [user, semesters, selectedSemesterId, policyStatus, loading, login, logout, refreshContext]
+    [user, semesters, departments, selectedSemesterId, setSelectedSemesterId, selectedWeekNo, policyStatus, loading, login, logout, refreshContext]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

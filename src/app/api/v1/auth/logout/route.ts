@@ -5,6 +5,7 @@ import {
   jsonError,
   recordAuditLog,
   SESSION_COOKIE_NAME,
+  shouldUseSecureCookie,
   verifyAccessToken,
   verifyCsrfOrigin,
 } from "@/lib/auth";
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: shouldUseSecureCookie(req),
     maxAge: 0,
   });
   return response;

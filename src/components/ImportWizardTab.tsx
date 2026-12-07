@@ -203,6 +203,10 @@ export function ImportWizardTab() {
       });
       void queryClient.invalidateQueries({ queryKey: ["import-batches"] });
       void queryClient.invalidateQueries({ queryKey: ["import-batch-detail", activeBatchId] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      void queryClient.invalidateQueries({ queryKey: ["weekly-schedule"] });
+      void queryClient.invalidateQueries({ queryKey: ["faculty-directory"] });
+      void queryClient.invalidateQueries({ queryKey: ["faculty-detail"] });
     },
     onError: (err) => {
       setActionNotice({
@@ -225,6 +229,10 @@ export function ImportWizardTab() {
       });
       void queryClient.invalidateQueries({ queryKey: ["import-batches"] });
       void queryClient.invalidateQueries({ queryKey: ["import-batch-detail", activeBatchId] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      void queryClient.invalidateQueries({ queryKey: ["weekly-schedule"] });
+      void queryClient.invalidateQueries({ queryKey: ["faculty-directory"] });
+      void queryClient.invalidateQueries({ queryKey: ["faculty-detail"] });
     },
     onError: (err) => {
       setActionNotice({

@@ -14,6 +14,13 @@ export async function GET(req: NextRequest) {
     (await prisma.semester.findFirst({ where: { isActive: true } })) ??
     (await prisma.semester.findFirst({ orderBy: { startDate: "desc" } }));
 
+  const deptIds = auth.authorizedDepartmentIds();
+  const departments = await prisma.department.findMany({
+    where: deptIds === null ? undefined : deptIds.length > 0 ? { id: { in: deptIds } } : { id: "00000000-0000-0000-0000-000000000000" },
+    orderBy: { name: "asc" },
+    select: { id: true, code: true, name: true },
+  });
+
   return NextResponse.json({
     user: {
       id: auth.user.id,
@@ -34,6 +41,7 @@ export async function GET(req: NextRequest) {
     },
     active_semester_id: activeSem?.id ?? null,
     active_semester_code: activeSem?.code ?? null,
+    departments,
     policy_status: {
       D01_academic_calendar: "PROVISIONAL",
       D02_period_slots: "UNKNOWN",

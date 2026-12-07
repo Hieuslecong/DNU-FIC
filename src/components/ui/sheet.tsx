@@ -53,7 +53,7 @@ function SheetContent({
         data-slot='sheet-content'
         data-side={side}
         className={cn(
-          'fixed z-50 flex flex-col gap-4 bg-white p-6 text-sm text-[#15243A] shadow-xl transition duration-200 ease-in-out data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-full data-[side=right]:border-l data-[side=right]:border-[#E2E8F0] data-[side=right]:sm:max-w-md',
+          'fixed z-50 flex flex-col gap-4 bg-white p-6 text-sm text-[#15243A] opacity-100 shadow-xl data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-full data-[side=right]:border-l data-[side=right]:border-[#E2E8F0] data-[side=right]:sm:max-w-md',
           className
         )}
         {...props}

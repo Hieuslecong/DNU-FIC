@@ -918,6 +918,9 @@ export async function approveAndApplyImport(
               skippedManualEdits++;
               continue;
             }
+            if (row.diffJson === null && existing.status === "ACTIVE") {
+              continue;
+            }
             const prevSnap = {
               lecturerId: existing.lecturerId,
               lecturerCodeRaw: existing.lecturerCodeRaw,
@@ -1082,6 +1085,7 @@ export async function rollbackImportBatch(params: {
 
   let revertedCount = 0;
   let preservedManualEditsCount = 0;
+  let preservedSupersededCount = 0;
 
   try {
     await prisma.$transaction(
@@ -1102,6 +1106,11 @@ export async function rollbackImportBatch(params: {
           if (!ta) continue;
           if (ta.isManuallyEdited) {
             preservedManualEditsCount++;
+            continue;
+          }
+          // Preserve assignments already superseded by a newer applied import batch
+          if (ta.importBatchId && ta.importBatchId !== params.batchId) {
+            preservedSupersededCount++;
             continue;
           }
 
@@ -1168,6 +1177,7 @@ export async function rollbackImportBatch(params: {
     redactedAfter: {
       reverted_count: revertedCount,
       preserved_manual_edits: preservedManualEditsCount,
+      preserved_superseded: preservedSupersededCount,
     },
     requestId: params.requestId,
   });
@@ -1177,6 +1187,7 @@ export async function rollbackImportBatch(params: {
     status: "ROLLED_BACK",
     reverted_count: revertedCount,
     preserved_manual_edits: preservedManualEditsCount,
+    preserved_superseded: preservedSupersededCount,
   };
 }
 

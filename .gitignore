@@ -30,6 +30,11 @@ yarn-error.log*
 data/raw/
 uploads/raw/
 
+# Test / Browser Outputs
+artifacts/
+test-results/
+playwright-report/
+
 # IDE / OS
 .DS_Store
 .vscode/

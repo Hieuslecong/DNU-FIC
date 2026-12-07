@@ -199,18 +199,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[#E2E8F0] bg-white px-4 lg:px-6">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+        <header className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white px-4 py-2 lg:flex-nowrap lg:gap-4 lg:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-lg border border-[#E2E8F0] p-2 text-[#15243A] lg:hidden"
+              className="shrink-0 rounded-lg border border-[#E2E8F0] p-2 text-[#15243A] lg:hidden"
               aria-label="Mở menu"
             >
               <Menu className="h-4 w-4" />
             </button>
 
-            <div className="relative w-full max-w-md">
+            <div className="relative min-w-[140px] flex-1 max-w-md">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#59697D]" />
               <input
                 ref={searchInputRef}
@@ -263,7 +263,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 value={selectedSemesterId}
                 onChange={(e) => setSelectedSemesterId(e.target.value)}
                 aria-label="Chọn học kỳ"
-                className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#15243A]"
+                className="max-w-[145px] truncate rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#15243A] sm:max-w-[260px]"
               >
                 {semesters.map((s) => (
                   <option key={s.id} value={s.id}>

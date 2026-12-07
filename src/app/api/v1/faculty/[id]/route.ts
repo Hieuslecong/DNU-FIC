@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext, jsonError, RoleCode } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { loadSemesterScheduleBundle } from "@/services/schedule/semester-data";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -21,18 +22,25 @@ export async function GET(
   }
 
   const semesterId = req.nextUrl.searchParams.get("semester_id")?.trim() || null;
-  const sem = semesterId
-    ? await prisma.semester.findUnique({ where: { id: semesterId } })
-    : (await prisma.semester.findFirst({ where: { isActive: true } })) ??
-      (await prisma.semester.findFirst({ orderBy: { startDate: "desc" } }));
+  const weekNoRaw = req.nextUrl.searchParams.get("week_no")?.trim();
+  const requestedWeekNo = weekNoRaw && Number.isFinite(Number(weekNoRaw)) ? Number(weekNoRaw) : null;
+
+  const bundle = await loadSemesterScheduleBundle({
+    auth,
+    semesterId,
+    weekNo: requestedWeekNo,
+  });
 
   const lec = await prisma.lecturer.findUnique({
     where: { id },
     include: {
       department: true,
       unit: true,
-      semesterProfiles: sem
-        ? { where: { semesterId: sem.id }, orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }] }
+      semesterProfiles: bundle.semester
+        ? {
+            where: { semesterId: bundle.semester.id },
+            orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+          }
         : false,
     },
   });
@@ -56,34 +64,126 @@ export async function GET(
   const profiles = Array.isArray(lec.semesterProfiles) ? lec.semesterProfiles : [];
   const profile = profiles[0] ?? null;
 
+  const lecAssignments = bundle.assignments.filter((a) => a.lecturerId === lec.id);
+  const lecAssignmentIds = new Set(lecAssignments.map((a) => a.id));
+  const lecSessions = bundle.sessions.filter((s) => s.lecturerId === lec.id);
+  const lecConflicts = bundle.conflicts.filter((c) =>
+    c.assignmentIds.some((aid) => lecAssignmentIds.has(aid))
+  );
+
+  const selectedWeekNo = bundle.selectedWeek?.weekNo ?? null;
+  const todaySessions = lecSessions.filter((s) => s.date === bundle.todayIct);
+  const weekSessions = lecSessions.filter(
+    (s) => (selectedWeekNo !== null ? s.weekNo === selectedWeekNo : true)
+  );
+  const activeWeekSessions = weekSessions.filter(
+    (s) => s.status === "PLANNED" || s.status === "MAKEUP"
+  );
+  const activeAllSessions = lecSessions.filter(
+    (s) => s.status === "PLANNED" || s.status === "MAKEUP"
+  );
+
+  const assignedPeriodsTotal = lecAssignments.reduce((sum, a) => sum + (a.plannedPeriods ?? 0), 0);
+  const weekPlannedPeriods = activeWeekSessions.reduce((sum, s) => sum + (s.periodCount || 0), 0);
+
+  const weeklyBreakdownMap = new Map<number, { week_no: number; label: string | null; sessions: number; planned_periods: number }>();
+  for (const w of bundle.weeks) {
+    weeklyBreakdownMap.set(w.weekNo, {
+      week_no: w.weekNo,
+      label: w.label,
+      sessions: 0,
+      planned_periods: 0,
+    });
+  }
+  for (const s of activeAllSessions) {
+    if (s.weekNo === null) continue;
+    const entry = weeklyBreakdownMap.get(s.weekNo) ?? {
+      week_no: s.weekNo,
+      label: s.weekLabel,
+      sessions: 0,
+      planned_periods: 0,
+    };
+    entry.sessions += 1;
+    entry.planned_periods += s.periodCount || 0;
+    weeklyBreakdownMap.set(s.weekNo, entry);
+  }
+
+  const courseDepts = Array.from(
+    new Set(lecAssignments.map((a) => a.departmentCodeRaw).filter((x): x is string => Boolean(x)))
+  );
+  const courses = Array.from(new Set(lecAssignments.map((a) => a.courseCode)));
+  const sections = Array.from(new Set(lecAssignments.map((a) => a.sectionCode)));
+
   return NextResponse.json({
     id: lec.id,
     employee_code: lec.employeeCode,
     full_name: lec.fullName,
     degree: lec.degree,
     specialization: lec.specialization,
+    department_id: lec.departmentId,
     department_code: lec.department?.code ?? null,
     department_name: lec.department?.name ?? null,
     unit_name: lec.unit?.name ?? null,
+    course_departments: courseDepts,
     verified_status: lec.verifiedStatus,
     m1_status: profile?.m1Status ?? "UNKNOWN",
     source_employment_raw: profile?.sourceEmploymentRaw ?? null,
     fte: profile?.fte ? profile.fte.toString() : null,
-    semester_id: sem?.id ?? null,
-    assigned_periods: null,
+    semester_id: bundle.semester?.id ?? null,
+    semester_code: bundle.semester?.code ?? null,
+    selected_week_no: selectedWeekNo,
+    weeks: bundle.weeks.map((w) => ({
+      week_no: w.weekNo,
+      start_date: w.startDate,
+      end_date: w.endDate,
+      label: w.label,
+    })),
+    today_date_ict: bundle.todayIct,
+    course_count: courses.length,
+    section_count: sections.length,
+    assigned_periods: assignedPeriodsTotal,
+    week_planned_periods: weekPlannedPeriods,
+    week_sessions_count: activeWeekSessions.length,
+    total_sessions_count: activeAllSessions.length,
     confirmed_periods: null,
     standard_hours_actual: null,
     standard_hours_forecast: null,
     target_hours: null,
     delta_hours: null,
     workload_status: "UNKNOWN",
-    reason_codes: ["SCHEDULE_NOT_IMPORTED", "POLICY_MISSING", "CONFIRMATION_MISSING"],
-    today_schedule_state: "NO_RECORD_UNKNOWN",
-    next_session_state: "NO_RECORD_UNKNOWN",
+    reason_codes: [
+      ...(lecAssignments.length === 0 ? ["SCHEDULE_NOT_IMPORTED"] : []),
+      "POLICY_MISSING_D05",
+      "CONFIRMATION_MISSING_D06",
+    ],
+    today_schedule_state: todaySessions.length > 0 ? "SCHEDULED" : "NO_RECORD_UNKNOWN",
+    today_sessions: todaySessions,
+    week_sessions: weekSessions,
+    all_sessions: lecSessions,
+    assignments: lecAssignments.map((a) => ({
+      id: a.id,
+      course_code: a.courseCode,
+      course_name: a.courseName,
+      section_code: a.sectionCode,
+      class_code: a.classCode,
+      room_code: a.roomCode,
+      building: a.buildingRaw,
+      day_of_week: a.dayOfWeek,
+      session_of_day: a.sessionOfDay,
+      period_count: a.periodCount,
+      planned_periods: a.plannedPeriods,
+      phase_type: a.phaseType,
+      start_date: a.startDate instanceof Date ? a.startDate.toISOString().slice(0, 10) : a.startDate,
+      end_date: a.endDate instanceof Date ? a.endDate.toISOString().slice(0, 10) : a.endDate,
+      source_sheet: a.sourceSheet,
+      source_row: a.sourceRow,
+    })),
+    weekly_breakdown: Array.from(weeklyBreakdownMap.values()),
+    conflicts: lecConflicts,
     survey_state: "DISABLED_PENDING_D09",
     evaluation_state: "DRAFT_PENDING_D10",
     is_synthetic: lec.isSynthetic,
     version: lec.version,
-    as_of: new Date().toISOString(),
+    as_of: bundle.asOf,
   });
 }

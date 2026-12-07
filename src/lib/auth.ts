@@ -83,6 +83,14 @@ export async function verifyAccessToken(
   }
 }
 
+export function shouldUseSecureCookie(req: NextRequest): boolean {
+  if (process.env.COOKIE_SECURE === "true") return true;
+  if (process.env.COOKIE_SECURE === "false") return false;
+  const proto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  if (proto === "https") return true;
+  return req.nextUrl.protocol === "https:";
+}
+
 export function extractTokenFromRequest(req: NextRequest): { token: string | undefined; authMethod: "bearer" | "cookie" } {
   const authHeader = req.headers.get("authorization");
   if (authHeader?.startsWith("Bearer ")) {

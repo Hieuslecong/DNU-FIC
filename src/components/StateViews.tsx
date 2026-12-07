@@ -26,11 +26,30 @@ const LABELS: Record<string, string> = {
   ARCHIVED: "Lưu trữ",
 };
 
-export function StatusChip({ status, label }: { status: string; label?: string }) {
-  const cls = TONE_CLASSES[status] ?? "bg-slate-100 text-[#59697D] border-slate-300";
+const EXPLICIT_TONES: Record<"success" | "warning" | "danger" | "info" | "neutral", string> = {
+  success: "bg-emerald-50 text-[#166534] border-emerald-200",
+  warning: "bg-amber-50 text-[#92400E] border-amber-200",
+  danger: "bg-red-50 text-[#B91C1C] border-red-200",
+  info: "bg-blue-50 text-[#12365A] border-blue-200",
+  neutral: "bg-slate-100 text-[#59697D] border-slate-300",
+};
+
+export function StatusChip({
+  status,
+  label,
+  tone,
+}: {
+  status?: string;
+  label?: string;
+  tone?: "success" | "warning" | "danger" | "info" | "neutral";
+}) {
+  const cls = tone
+    ? EXPLICIT_TONES[tone]
+    : (status ? TONE_CLASSES[status] : undefined) ?? "bg-slate-100 text-[#59697D] border-slate-300";
+  const text = label ?? (status ? LABELS[status] ?? status : "");
   return (
     <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${cls}`}>
-      {label ?? LABELS[status] ?? status}
+      {text}
     </span>
   );
 }
