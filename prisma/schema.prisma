@@ -1,0 +1,234 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Department {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(32)
+  name      String   @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  units      AcademicUnit[]
+  lecturers  Lecturer[]
+  userScopes UserScope[]
+
+  @@map("departments")
+}
+
+model AcademicUnit {
+  id           String   @id @default(uuid()) @db.Uuid
+  departmentId String   @map("department_id") @db.Uuid
+  code         String   @db.VarChar(32)
+  name         String   @db.VarChar(200)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  department Department  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  lecturers  Lecturer[]
+  userScopes UserScope[]
+
+  @@unique([departmentId, code], map: "uq_academic_units_dept_code")
+  @@map("academic_units")
+}
+
+model AcademicYear {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(32)
+  startDate DateTime @map("start_date") @db.Date
+  endDate   DateTime @map("end_date") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  semesters Semester[]
+
+  @@map("academic_years")
+}
+
+model Semester {
+  id             String   @id @default(uuid()) @db.Uuid
+  academicYearId String   @map("academic_year_id") @db.Uuid
+  code           String   @db.VarChar(32)
+  name           String   @db.VarChar(200)
+  startDate      DateTime @map("start_date") @db.Date
+  endDate        DateTime @map("end_date") @db.Date
+  status         String   @default("PROVISIONAL") @db.VarChar(32)
+  isActive       Boolean  @default(false) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  academicYear     AcademicYear              @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  weeks            AcademicWeek[]
+  lecturerProfiles LecturerSemesterProfile[]
+  policyVersions   PolicyVersion[]
+
+  @@unique([academicYearId, code], map: "uq_semesters_year_code")
+  @@map("semesters")
+}
+
+model AcademicWeek {
+  id         String   @id @default(uuid()) @db.Uuid
+  semesterId String   @map("semester_id") @db.Uuid
+  weekNo     Int      @map("week_no")
+  startDate  DateTime @map("start_date") @db.Date
+  endDate    DateTime @map("end_date") @db.Date
+  label      String?  @db.VarChar(64)
+
+  semester Semester @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+
+  @@unique([semesterId, weekNo], map: "uq_academic_weeks_sem_week")
+  @@map("academic_weeks")
+}
+
+model EmploymentCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique @db.VarChar(32)
+  label       String   @db.VarChar(120)
+  fteRequired Decimal? @map("fte_required") @db.Decimal(5, 2)
+
+  profiles LecturerSemesterProfile[]
+
+  @@map("employment_categories")
+}
+
+model Lecturer {
+  id             String   @id @default(uuid()) @db.Uuid
+  employeeCode   String?  @unique @map("employee_code") @db.VarChar(64)
+  fullName       String   @map("full_name") @db.VarChar(200)
+  searchName     String   @map("search_name") @db.VarChar(200)
+  degree         String?  @db.VarChar(120)
+  specialization String?  @db.VarChar(200)
+  departmentId   String?  @map("department_id") @db.Uuid
+  unitId         String?  @map("unit_id") @db.Uuid
+  verifiedStatus String   @default("UNVERIFIED") @map("verified_status") @db.VarChar(32)
+  isSynthetic    Boolean  @default(false) @map("is_synthetic")
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  department       Department?               @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  unit             AcademicUnit?             @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  semesterProfiles LecturerSemesterProfile[]
+  users            User[]
+
+  @@index([searchName], map: "ix_lecturers_search_name")
+  @@index([departmentId], map: "ix_lecturers_department_id")
+  @@map("lecturers")
+}
+
+model LecturerSemesterProfile {
+  id                  String    @id @default(uuid()) @db.Uuid
+  lecturerId          String    @map("lecturer_id") @db.Uuid
+  semesterId          String    @map("semester_id") @db.Uuid
+  categoryId          String?   @map("category_id") @db.Uuid
+  sourceEmploymentRaw String?   @map("source_employment_raw") @db.VarChar(64)
+  m1Status            String    @default("UNKNOWN") @map("m1_status") @db.VarChar(32)
+  fte                 Decimal?  @db.Decimal(5, 2)
+  effectiveFrom       DateTime  @map("effective_from") @db.Date
+  effectiveTo         DateTime? @map("effective_to") @db.Date
+  source              String    @default("UNVERIFIED") @db.VarChar(120)
+  verifiedBy          String?   @map("verified_by") @db.Uuid
+  version             Int       @default(1)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lecturer Lecturer            @relation(fields: [lecturerId], references: [id], onDelete: Cascade)
+  semester Semester            @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  category EmploymentCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  verifier User?               @relation("ProfileVerifier", fields: [verifiedBy], references: [id], onDelete: SetNull)
+
+  @@index([lecturerId, semesterId], map: "ix_lsp_lecturer_semester")
+  @@map("lecturer_semester_profiles")
+}
+
+model Role {
+  id   String @id @default(uuid()) @db.Uuid
+  code String @unique @db.VarChar(48)
+  name String @db.VarChar(120)
+
+  userScopes UserScope[]
+
+  @@map("roles")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  username     String   @unique @db.VarChar(64)
+  email        String   @unique @db.VarChar(255)
+  fullName     String   @map("full_name") @db.VarChar(200)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  isActive     Boolean  @default(true) @map("is_active")
+  isSynthetic  Boolean  @default(false) @map("is_synthetic")
+  lecturerId   String?  @map("lecturer_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lecturer         Lecturer?                 @relation(fields: [lecturerId], references: [id], onDelete: SetNull)
+  scopes           UserScope[]
+  verifiedProfiles LecturerSemesterProfile[] @relation("ProfileVerifier")
+  approvedPolicies PolicyVersion[]           @relation("PolicyApprover")
+  auditLogs        AuditLog[]                @relation("AuditActor")
+
+  @@map("users")
+}
+
+model UserScope {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  roleId       String   @map("role_id") @db.Uuid
+  scopeType    String   @map("scope_type") @db.VarChar(32)
+  departmentId String?  @map("department_id") @db.Uuid
+  unitId       String?  @map("unit_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role          @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  department Department?   @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  unit       AcademicUnit? @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId, scopeType, departmentId, unitId], map: "uq_user_scopes_grant")
+  @@map("user_scopes")
+}
+
+model PolicyVersion {
+  id            String    @id @default(uuid()) @db.Uuid
+  name          String    @db.VarChar(200)
+  policyType    String    @map("policy_type") @db.VarChar(64)
+  scopeType     String    @map("scope_type") @db.VarChar(32)
+  semesterId    String?   @map("semester_id") @db.Uuid
+  versionNo     Int       @default(1) @map("version_no")
+  status        String    @default("DRAFT") @db.VarChar(32)
+  configJson    Json      @default("{}") @map("config_json")
+  effectiveFrom DateTime? @map("effective_from") @db.Date
+  effectiveTo   DateTime? @map("effective_to") @db.Date
+  approvedBy    String?   @map("approved_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  semester Semester? @relation(fields: [semesterId], references: [id], onDelete: SetNull)
+  approver User?     @relation("PolicyApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
+
+  @@map("policy_versions")
+}
+
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  actorId        String?  @map("actor_id") @db.Uuid
+  action         String   @db.VarChar(64)
+  entityType     String   @map("entity_type") @db.VarChar(64)
+  entityId       String   @map("entity_id") @db.VarChar(64)
+  scope          String   @db.VarChar(120)
+  redactedBefore Json?    @map("redacted_before")
+  redactedAfter  Json?    @map("redacted_after")
+  requestId      String   @map("request_id") @db.VarChar(64)
+  occurredAt     DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([occurredAt], map: "ix_audit_logs_occurred_at")
+  @@index([entityType, entityId], map: "ix_audit_logs_entity")
+  @@map("audit_logs")
+}

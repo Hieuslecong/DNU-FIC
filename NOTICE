@@ -1,0 +1,4 @@
+DNU-FIC V1.1 includes UI primitives and layout utilities derived from:
+- next-shadcn-dashboard-starter (https://github.com/Kiranism/next-shadcn-dashboard-starter)
+  Commit: 19e3db06d678eb0283a6bef59e7315029e76eaaf
+  Copyright (c) 2023 Kiranism — MIT License

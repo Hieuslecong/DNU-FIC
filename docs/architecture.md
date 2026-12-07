@@ -1,26 +1,25 @@
-# Architecture Overview — DNU-FIC Management Workspace V1.0
+# Architecture Overview — DNU-FIC Management Workspace V1.1 (Lean)
 
 ## 1. System Topology
-Modular Monolith deployed via Docker Compose (pilot/staging):
-- **Web (`frontend/`, Next.js App Router)**: Renders 6 primary navigation menus + Settings & Data Sources utility + 5-tab Faculty 360° profile (`/faculty/[id]?tab=...`). Contains zero business/workload calculation logic; consumes typed REST API (`/api/v1`) and SSE (`/api/v1/events/stream`).
-- **API & Domain Modules (`backend/app/modules/`)**: FastAPI application enforcing JWT/session authentication, RBAC + faculty/department/record-level scope checks, optimistic locking (`expected_version`), and append-only audit logging.
-- **Database (PostgreSQL 16)**: Stores normalized academic structures, versioned policies, staging/lineage tables, workload ledgers, evaluations, surveys, audit logs, and outbox events.
-- **Worker (Stage 2+/5+)**: Consumes `outbox_events` to update projections, detect conflicts/alerts, run async Excel imports/exports, and emit scoped SSE invalidations.
+Single Next.js Full-Stack Modular Monolith + PostgreSQL 16 (2 Docker containers: `dnu-fic-web` and `dnu-fic-db`):
+- **UI Layer (`src/app/`, `src/components/`)**: Next.js App Router with Tailwind v4 + shadcn/ui (`#F6F8FB` canvas, `#12365A` navy, `#FF6900` accent), TanStack Query (15–30s polling + cache invalidation), TanStack Table, and Recharts.
+- **API & Domain Layer (`src/app/api/v1/`, `src/lib/`, `src/services/`)**: Next.js Route Handlers backed by Zod validation, `jose` + `scryptSync` auth, RBAC + department/self scope guards, and pure domain engines (import, schedule, workload, survey/evaluation, reports).
+- **Database (`prisma/schema.prisma`, PostgreSQL 16)**: Single source of truth with `Decimal(12,4)` for standard hours/factors, `Date` (`Asia/Ho_Chi_Minh`) academic dates, UTC `timestamptz`, and append-only `AuditLog`.
 
-## 2. Navigation & Route Map (UI Contract)
+## 2. Navigation & Route Map (UI Contract Preserved)
 | Route | Menu Label (VN) | Scope / Purpose |
 |---|---|---|
 | `/dashboard` | Tổng quan | 4 KPIs, action tasks, today's schedule, weekly chart, freshness |
-| `/faculty` | Giảng viên | Directory, accentless/code search, M1 verified filter, quick profile drawer |
+| `/faculty` | Giảng viên | Directory, accentless/code search, M1 verified filter, quick profile sheet |
 | `/faculty/[id]` | Hồ sơ (in-context) | 5 tabs: `overview`, `schedule`, `workload`, `survey`, `evaluation` |
-| `/schedule` | Lịch & Điều phối | Weekly resource matrix (GV/Room/Class), assignments tab, work calendar, conflicts |
-| `/workload` | Giờ giảng & Định mức | Workload summary table, forecast/delta, bullet/cumulative charts, ledger |
+| `/schedule` | Lịch & Điều phối | Weekly resource matrix (CSS Grid), assignments tab, work calendar, conflicts |
+| `/workload` | Giờ giảng & Định mức | Workload summary table, forecast/delta, Recharts charts, ledger |
 | `/quality` | Khảo sát & Đánh giá | Two tabs: Surveys (privacy-suppressed) & Periodic Evaluations |
-| `/reports` | Báo cáo | Scoped report templates, preview, Excel/CSV/PDF export, semester comparison |
-| `/settings` | Cài đặt & Nguồn dữ liệu | 4-step Excel import wizard, semesters/weeks, period slots, M1 verification, policies, RBAC, audit |
+| `/reports` | Báo cáo | Scoped report templates, preview, ExcelJS/PDF export, semester comparison |
+| `/settings` | Cài đặt & Nguồn dữ liệu | 4-step Excel import wizard, semesters/weeks, M1 verification, policies, audit |
 
 ## 3. Core Architectural Invariants
-1. **No Hardcoded/Mock Production Data**: Synthetic seed data is isolated in `backend/scripts/seed_synthetic.py` and explicitly labeled synthetic.
-2. **Policy-Gated Features (D01–D14)**: Unapproved policies (`D01`–`D14`) evaluate to `unknown` / `null` / `disabled` rather than guessing defaults.
-3. **Server-Side Authorization**: Every list, search, detail, aggregate, SSE stream, and export enforces role + scope checks on the backend.
-4. **Provenance & Audit**: Every TKB import row retains batch/sheet/row/hash lineage without storing raw CCCD/insurance/contract numbers (`AD`–`AF`) in domain/analytics tables.
+1. **No Hardcoded/Mock Production Data**: Synthetic seed data lives strictly in `prisma/seed.ts` with `isSynthetic: true`.
+2. **Policy-Gated Features (D01–D14)**: Unapproved policies evaluate to `unknown` / `null` / `disabled`.
+3. **Server-Side Authorization**: Every Route Handler enforces authentication, role, and department/self scope on the server.
+4. **Offline-Safe Assets**: Uses local/system Vietnamese font stack (`Be Vietnam Pro`, `Inter`, `system-ui`) with zero runtime build dependency on external font CDNs.

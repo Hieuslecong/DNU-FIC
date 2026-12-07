@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: dnu-fic-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dnu_fic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dnu_fic_dev_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-dnu_fic}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:54322:5432"
+    volumes:
+      - dnu_fic_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dnu_fic} -d ${POSTGRES_DB:-dnu_fic}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dnu-fic-web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-dnu_fic}:${POSTGRES_PASSWORD:-dnu_fic_dev_local_only}@db:5432/${POSTGRES_DB:-dnu_fic}
+      AUTH_SECRET: ${AUTH_SECRET}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:3001:3001"
+
+volumes:
+  dnu_fic_pgdata:

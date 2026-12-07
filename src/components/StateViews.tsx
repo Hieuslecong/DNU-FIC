@@ -1,0 +1,131 @@
+"use client";
+
+import React from "react";
+import { AlertCircle, Lock, ShieldAlert } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const TONE_CLASSES: Record<string, string> = {
+  VERIFIED_M1: "bg-emerald-50 text-[#166534] border-emerald-200",
+  OTHER_PERMANENT: "bg-blue-50 text-[#1D4ED8] border-blue-200",
+  VISITING: "bg-amber-50 text-[#92400E] border-amber-200",
+  UNKNOWN: "bg-slate-100 text-[#59697D] border-slate-300",
+  UNVERIFIED: "bg-slate-100 text-[#59697D] border-slate-300",
+  PROVISIONAL: "bg-amber-50 text-[#92400E] border-amber-200",
+  APPROVED: "bg-emerald-50 text-[#166534] border-emerald-200",
+  ARCHIVED: "bg-slate-100 text-[#59697D] border-slate-300",
+};
+
+const LABELS: Record<string, string> = {
+  VERIFIED_M1: "M1 đã xác minh",
+  OTHER_PERMANENT: "Cơ hữu khác",
+  VISITING: "Thỉnh giảng",
+  UNKNOWN: "Chưa xác minh",
+  UNVERIFIED: "Chưa định danh",
+  PROVISIONAL: "Tạm thời (chưa chốt D01)",
+  APPROVED: "Đã phê duyệt",
+  ARCHIVED: "Lưu trữ",
+};
+
+export function StatusChip({ status, label }: { status: string; label?: string }) {
+  const cls = TONE_CLASSES[status] ?? "bg-slate-100 text-[#59697D] border-slate-300";
+  return (
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${cls}`}>
+      {label ?? LABELS[status] ?? status}
+    </span>
+  );
+}
+
+export function LoadingSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="space-y-3" aria-busy="true" aria-label="Đang tải dữ liệu">
+      {Array.from({ length: rows }).map((_, idx) => (
+        <Skeleton key={idx} className="h-12 w-full rounded-lg border border-[#E2E8F0] bg-white" />
+      ))}
+    </div>
+  );
+}
+
+export function EmptyState({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-dashed border-[#E2E8F0] bg-white p-8 text-center">
+      <p className="text-base font-semibold text-[#15243A]">{title}</p>
+      <p className="mx-auto mt-1 max-w-lg text-sm text-[#59697D]">{description}</p>
+      {action ? <div className="mt-4">{action}</div> : null}
+    </div>
+  );
+}
+
+export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div className="flex items-start justify-between gap-4 rounded-xl border border-red-200 bg-red-50 p-4 text-[#B91C1C]">
+      <div className="flex items-start gap-3">
+        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+        <div>
+          <p className="font-semibold">Không thể tải dữ liệu</p>
+          <p className="text-sm">{message}</p>
+        </div>
+      </div>
+      {onRetry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-[#B91C1C] hover:bg-red-100"
+        >
+          Thử lại
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export function ForbiddenState({ message = "Bạn không có quyền truy cập khu vực này." }: { message?: string }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-6 text-[#92400E]">
+      <Lock className="h-5 w-5 shrink-0" />
+      <div>
+        <p className="font-semibold">Giới hạn phân quyền</p>
+        <p className="text-sm">{message}</p>
+      </div>
+    </div>
+  );
+}
+
+export function PolicyPendingNotice({
+  decisionIds,
+  title,
+  description,
+}: {
+  decisionIds: string[];
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+      <div className="flex items-start gap-3">
+        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#92400E]" />
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-semibold text-[#15243A]">{title}</h3>
+            {decisionIds.map((id) => (
+              <span
+                key={id}
+                className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-[#92400E]"
+              >
+                Chờ phê duyệt {id}
+              </span>
+            ))}
+          </div>
+          <p className="mt-1 text-sm text-[#59697D]">{description}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
