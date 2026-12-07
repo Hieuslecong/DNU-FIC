@@ -4,6 +4,7 @@ import { getAuthContext, jsonError, RoleCode } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { loadSemesterScheduleBundle } from "@/services/schedule/semester-data";
 import { addDaysDateOnly, toDateOnly } from "@/services/schedule/schedule-engine";
+import { computeSemesterWorkloadReport } from "@/services/workload/workload-service";
 
 export async function GET(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") ?? crypto.randomUUID();
@@ -92,6 +93,17 @@ export async function GET(req: NextRequest) {
       })
     : 0;
 
+  const workloadReport = bundle.semester
+    ? await computeSemesterWorkloadReport({
+        auth,
+        semesterId: bundle.semester.id,
+        departmentId,
+      })
+    : null;
+  const wkKpis = workloadReport && !workloadReport.forbidden ? workloadReport.kpis : null;
+  const unverifiedM1Count = wkKpis?.unverified_m1_count ?? Math.max(0, lecturers.length - verifiedM1Count);
+  const policyMissingCount = wkKpis?.policy_not_configured_count ?? 0;
+
   return NextResponse.json({
     semester: bundle.semester,
     weeks: bundle.weeks.map((w) => ({
@@ -118,6 +130,7 @@ export async function GET(req: NextRequest) {
       conflicts_count: bundle.conflicts.length,
       unresolved_assignments_count: unresolvedAssignmentsCount,
     },
+    workload_kpis: wkKpis,
     daily_distribution: dailyDistribution,
     conflicts: bundle.conflicts.slice(0, 25),
     pending_tasks: [
@@ -140,6 +153,39 @@ export async function GET(req: NextRequest) {
               count: unresolvedAssignmentsCount,
               severity: "MEDIUM",
               route: "/faculty",
+            },
+          ]
+        : []),
+      ...(unverifiedM1Count > 0
+        ? [
+            {
+              id: "task-unverified-m1",
+              title: "Giảng viên chưa xác minh phân loại M1 (D04)",
+              count: unverifiedM1Count,
+              severity: "MEDIUM",
+              route: "/faculty?m1_status=UNKNOWN",
+            },
+          ]
+        : []),
+      ...(policyMissingCount > 0
+        ? [
+            {
+              id: "task-policy-missing",
+              title: "Hồ sơ thiếu chính sách quy đổi giờ chuẩn (D05)",
+              count: policyMissingCount,
+              severity: "MEDIUM",
+              route: "/settings",
+            },
+          ]
+        : []),
+      ...(wkKpis && (wkKpis.under_target_count > 0 || wkKpis.over_target_count > 0)
+        ? [
+            {
+              id: "task-target-alert",
+              title: `Cảnh báo định mức (${wkKpis.under_target_count} thiếu / ${wkKpis.over_target_count} vượt)`,
+              count: wkKpis.under_target_count + wkKpis.over_target_count,
+              severity: wkKpis.over_max_limit_count > 0 ? "HIGH" : "MEDIUM",
+              route: "/workload",
             },
           ]
         : []),

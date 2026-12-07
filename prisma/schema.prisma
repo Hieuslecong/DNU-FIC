@@ -47,7 +47,8 @@ model AcademicYear {
   endDate   DateTime @map("end_date") @db.Date
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  semesters Semester[]
+  semesters      Semester[]
+  policyVersions PolicyVersion[]
 
   @@map("academic_years")
 }
@@ -70,8 +71,9 @@ model Semester {
   policyVersions   PolicyVersion[]
   courseSections     CourseSection[]
   assignments        TeachingAssignment[]
-  importBatches      ImportBatch[]
-  scheduleExceptions ScheduleException[]
+  importBatches         ImportBatch[]
+  scheduleExceptions    ScheduleException[]
+  teachingConfirmations TeachingConfirmation[]
 
   @@unique([academicYearId, code], map: "uq_semesters_year_code")
   @@map("semesters")
@@ -120,8 +122,9 @@ model Lecturer {
   department       Department?               @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   unit             AcademicUnit?             @relation(fields: [unitId], references: [id], onDelete: SetNull)
   semesterProfiles LecturerSemesterProfile[]
-  users            User[]
-  assignments      TeachingAssignment[]
+  users                 User[]
+  assignments           TeachingAssignment[]
+  teachingConfirmations TeachingConfirmation[]
 
   @@index([searchName], map: "ix_lecturers_search_name")
   @@index([departmentId], map: "ix_lecturers_department_id")
@@ -135,11 +138,16 @@ model LecturerSemesterProfile {
   categoryId          String?   @map("category_id") @db.Uuid
   sourceEmploymentRaw String?   @map("source_employment_raw") @db.VarChar(64)
   m1Status            String    @default("UNKNOWN") @map("m1_status") @db.VarChar(32)
+  verificationStatus  String    @default("UNVERIFIED") @map("verification_status") @db.VarChar(32)
   fte                 Decimal?  @db.Decimal(5, 2)
   effectiveFrom       DateTime  @map("effective_from") @db.Date
   effectiveTo         DateTime? @map("effective_to") @db.Date
   source              String    @default("UNVERIFIED") @db.VarChar(120)
+  evidenceRef         String?   @map("evidence_ref") @db.VarChar(255)
+  notes               String?   @db.Text
   verifiedBy          String?   @map("verified_by") @db.Uuid
+  approvedBy          String?   @map("approved_by") @db.Uuid
+  approvedAt          DateTime? @map("approved_at") @db.Timestamptz(6)
   version             Int       @default(1)
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -148,6 +156,7 @@ model LecturerSemesterProfile {
   semester Semester            @relation(fields: [semesterId], references: [id], onDelete: Cascade)
   category EmploymentCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   verifier User?               @relation("ProfileVerifier", fields: [verifiedBy], references: [id], onDelete: SetNull)
+  approver User?               @relation("ProfileApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
 
   @@index([lecturerId, semesterId], map: "ix_lsp_lecturer_semester")
   @@map("lecturer_semester_profiles")
@@ -178,12 +187,15 @@ model User {
   lecturer         Lecturer?                 @relation(fields: [lecturerId], references: [id], onDelete: SetNull)
   scopes           UserScope[]
   sessions         UserSession[]
-  verifiedProfiles LecturerSemesterProfile[] @relation("ProfileVerifier")
-  approvedPolicies PolicyVersion[]           @relation("PolicyApprover")
-  uploadedImports    ImportBatch[]             @relation("ImportUploader")
-  approvedImports    ImportBatch[]             @relation("ImportApprover")
-  scheduleExceptions ScheduleException[]
-  auditLogs          AuditLog[]                @relation("AuditActor")
+  verifiedProfiles      LecturerSemesterProfile[] @relation("ProfileVerifier")
+  approvedProfiles      LecturerSemesterProfile[] @relation("ProfileApprover")
+  createdPolicies       PolicyVersion[]           @relation("PolicyCreator")
+  approvedPolicies      PolicyVersion[]           @relation("PolicyApprover")
+  uploadedImports       ImportBatch[]             @relation("ImportUploader")
+  approvedImports       ImportBatch[]             @relation("ImportApprover")
+  scheduleExceptions    ScheduleException[]
+  teachingConfirmations TeachingConfirmation[]    @relation("ConfirmationActor")
+  auditLogs             AuditLog[]                @relation("AuditActor")
 
   @@map("users")
 }
@@ -224,22 +236,34 @@ model UserScope {
 }
 
 model PolicyVersion {
-  id            String    @id @default(uuid()) @db.Uuid
-  name          String    @db.VarChar(200)
-  policyType    String    @map("policy_type") @db.VarChar(64)
-  scopeType     String    @map("scope_type") @db.VarChar(32)
-  semesterId    String?   @map("semester_id") @db.Uuid
-  versionNo     Int       @default(1) @map("version_no")
-  status        String    @default("DRAFT") @db.VarChar(32)
-  configJson    Json      @default("{}") @map("config_json")
-  effectiveFrom DateTime? @map("effective_from") @db.Date
-  effectiveTo   DateTime? @map("effective_to") @db.Date
-  approvedBy    String?   @map("approved_by") @db.Uuid
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                 String    @id @default(uuid()) @db.Uuid
+  name               String    @db.VarChar(200)
+  policyType         String    @map("policy_type") @db.VarChar(64)
+  scopeType          String    @map("scope_type") @db.VarChar(32)
+  academicYearId     String?   @map("academic_year_id") @db.Uuid
+  semesterId         String?   @map("semester_id") @db.Uuid
+  employmentCategory String    @default("ALL") @map("employment_category") @db.VarChar(48)
+  versionNo          Int       @default(1) @map("version_no")
+  status             String    @default("DRAFT") @db.VarChar(32)
+  configJson         Json      @default("{}") @map("config_json")
+  sourceDocument     String?   @map("source_document") @db.VarChar(255)
+  effectiveFrom      DateTime? @map("effective_from") @db.Date
+  effectiveTo        DateTime? @map("effective_to") @db.Date
+  createdById        String?   @map("created_by_id") @db.Uuid
+  approvedBy         String?   @map("approved_by") @db.Uuid
+  approvedAt         DateTime? @map("approved_at") @db.Timestamptz(6)
+  archivedAt         DateTime? @map("archived_at") @db.Timestamptz(6)
+  supersededById     String?   @map("superseded_by_id") @db.Uuid
+  isSynthetic        Boolean   @default(false) @map("is_synthetic")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  semester Semester? @relation(fields: [semesterId], references: [id], onDelete: SetNull)
-  approver User?     @relation("PolicyApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
+  academicYear AcademicYear? @relation(fields: [academicYearId], references: [id], onDelete: SetNull)
+  semester     Semester?     @relation(fields: [semesterId], references: [id], onDelete: SetNull)
+  creator      User?         @relation("PolicyCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  approver     User?         @relation("PolicyApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
 
+  @@index([status, scopeType, semesterId], map: "ix_policy_versions_lookup")
   @@map("policy_versions")
 }
 
@@ -359,8 +383,9 @@ model TeachingAssignment {
   lecturer      Lecturer?     @relation(fields: [lecturerId], references: [id], onDelete: SetNull)
   department    Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   room               Room?               @relation(fields: [roomId], references: [id], onDelete: SetNull)
-  importBatch        ImportBatch?        @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
-  scheduleExceptions ScheduleException[]
+  importBatch           ImportBatch?           @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  scheduleExceptions    ScheduleException[]
+  teachingConfirmations TeachingConfirmation[]
 
   @@unique([semesterId, businessKey], map: "uq_teaching_assignments_sem_bkey")
   @@index([semesterId, lecturerId], map: "ix_ta_semester_lecturer")
@@ -472,4 +497,36 @@ model ScheduleException {
 
   @@index([semesterId, originalDate], map: "ix_schedule_exceptions_sem_date")
   @@map("schedule_exceptions")
+}
+
+model TeachingConfirmation {
+  id                     String    @id @default(uuid()) @db.Uuid
+  semesterId             String    @map("semester_id") @db.Uuid
+  assignmentId           String?   @map("assignment_id") @db.Uuid
+  eventKey               String    @map("event_key") @db.VarChar(512)
+  sessionDate            DateTime  @map("session_date") @db.Date
+  sessionOfDay           String    @map("session_of_day") @db.VarChar(32)
+  lecturerId             String?   @map("lecturer_id") @db.Uuid
+  plannedPeriods         Decimal   @map("planned_periods") @db.Decimal(6, 2)
+  actualPeriods          Decimal   @map("actual_periods") @db.Decimal(6, 2)
+  status                 String    @default("PLANNED") @db.VarChar(32)
+  linkedOriginalEventKey String?   @map("linked_original_event_key") @db.VarChar(512)
+  confirmedById          String?   @map("confirmed_by_id") @db.Uuid
+  confirmedAt            DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  notes                  String?   @db.Text
+  evidenceRef            String?   @map("evidence_ref") @db.VarChar(255)
+  revision               Int       @default(1)
+  revisionHistoryJson    Json      @default("[]") @map("revision_history_json")
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  semester    Semester            @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  assignment  TeachingAssignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  lecturer    Lecturer?           @relation(fields: [lecturerId], references: [id], onDelete: SetNull)
+  confirmedBy User?               @relation("ConfirmationActor", fields: [confirmedById], references: [id], onDelete: SetNull)
+
+  @@unique([semesterId, eventKey], map: "uq_teaching_confirmations_sem_event")
+  @@index([semesterId, lecturerId], map: "ix_tc_sem_lecturer")
+  @@index([semesterId, sessionDate], map: "ix_tc_sem_date")
+  @@map("teaching_confirmations")
 }

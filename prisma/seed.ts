@@ -55,6 +55,7 @@ export async function seedSyntheticData(prisma: PrismaClient) {
 
   const catSpec = [
     { code: "VERIFIED_M1", label: "M1 (Cơ hữu 100% đã xác minh)", fteRequired: "1.00" },
+    { code: "OTHER_CORE", label: "Cơ hữu khác (OTHER_CORE)", fteRequired: null },
     { code: "OTHER_PERMANENT", label: "Cơ hữu khác", fteRequired: null },
     { code: "VISITING", label: "Thỉnh giảng", fteRequired: null },
     { code: "UNKNOWN", label: "Chưa xác minh", fteRequired: null },

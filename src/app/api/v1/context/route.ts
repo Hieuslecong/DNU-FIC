@@ -15,11 +15,17 @@ export async function GET(req: NextRequest) {
     (await prisma.semester.findFirst({ orderBy: { startDate: "desc" } }));
 
   const deptIds = auth.authorizedDepartmentIds();
-  const departments = await prisma.department.findMany({
-    where: deptIds === null ? undefined : deptIds.length > 0 ? { id: { in: deptIds } } : { id: "00000000-0000-0000-0000-000000000000" },
-    orderBy: { name: "asc" },
-    select: { id: true, code: true, name: true },
-  });
+  const [departments, academicYears] = await Promise.all([
+    prisma.department.findMany({
+      where: deptIds === null ? undefined : deptIds.length > 0 ? { id: { in: deptIds } } : { id: "00000000-0000-0000-0000-000000000000" },
+      orderBy: { name: "asc" },
+      select: { id: true, code: true, name: true },
+    }),
+    prisma.academicYear.findMany({
+      orderBy: { startDate: "desc" },
+      select: { id: true, code: true, startDate: true, endDate: true },
+    }),
+  ]);
 
   return NextResponse.json({
     user: {
@@ -42,6 +48,14 @@ export async function GET(req: NextRequest) {
     active_semester_id: activeSem?.id ?? null,
     active_semester_code: activeSem?.code ?? null,
     departments,
+    academic_years: academicYears.map((y) => ({
+      id: y.id,
+      code: y.code,
+      name: `Năm học ${y.code}`,
+      start_date: y.startDate.toISOString().slice(0, 10),
+      end_date: y.endDate.toISOString().slice(0, 10),
+      status: "ACTIVE",
+    })),
     policy_status: {
       D01_academic_calendar: "PROVISIONAL",
       D02_period_slots: "UNKNOWN",

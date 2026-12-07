@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   CalendarDays,
+  CheckCheck,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Search,
@@ -42,6 +44,9 @@ interface WeeklySession {
   sourceRow: number;
   status: string;
   exceptionReason: string | null;
+  confirmation_status?: string;
+  actual_periods?: number | null;
+  confirmation_notes?: string | null;
   conflicts: Array<{ id: string; type: string; certainty: string; reason: string }>;
 }
 
@@ -91,6 +96,15 @@ export default function SchedulePage() {
   const [m1Filter, setM1Filter] = useState<string>("");
   const [searchInput, setSearchInput] = useState<string>("");
   const [activeSession, setActiveSession] = useState<WeeklySession | null>(null);
+  const [confirmPeriods, setConfirmPeriods] = useState<string>("");
+  const [confirmNotes, setConfirmNotes] = useState<string>("");
+  const [confirmFeedback, setConfirmFeedback] = useState<string | null>(null);
+  const qc = useQueryClient();
+
+  const canManageConfirm =
+    user?.roles.some((r) =>
+      ["TECH_ADMIN", "FACULTY_LEAD", "DEPT_HEAD", "ACADEMIC_STAFF"].includes(r)
+    ) ?? false;
 
   const query = useQuery({
     queryKey: [
@@ -135,6 +149,67 @@ export default function SchedulePage() {
   function goCurrentWeek() {
     setSelectedWeekNo(null);
   }
+
+  const confirmMutation = useMutation({
+    mutationFn: (status: "CONFIRMED" | "DISPUTED" | "CANCELLED") => {
+      if (!activeSession || !query.data?.semester) {
+        throw new Error("Thiếu thông tin buổi giảng.");
+      }
+      const periods =
+        status === "CANCELLED"
+          ? 0
+          : confirmPeriods.trim() !== ""
+            ? Number(confirmPeriods)
+            : activeSession.periodCount;
+      return apiFetch<{ status: string; actual_periods: number }>("/confirmations", {
+        method: "POST",
+        body: JSON.stringify({
+          semester_id: query.data.semester.id,
+          assignment_id: activeSession.assignmentId,
+          session_date: activeSession.date,
+          session_of_day: activeSession.sessionOfDay,
+          is_makeup: activeSession.status === "MAKEUP",
+          planned_periods: activeSession.periodCount,
+          actual_periods: periods,
+          status,
+          notes: confirmNotes.trim() || null,
+        }),
+      });
+    },
+    onSuccess: (res) => {
+      setConfirmFeedback(`Đã cập nhật trạng thái xác nhận buổi dạy: ${res.status} (${res.actual_periods} tiết).`);
+      void qc.invalidateQueries({ queryKey: ["weekly-schedule"] });
+      void qc.invalidateQueries({ queryKey: ["workload-summary"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
+    },
+    onError: (err: Error) => {
+      setConfirmFeedback(`Lỗi xác nhận buổi dạy: ${err.message}`);
+    },
+  });
+
+  const bulkConfirmMutation = useMutation({
+    mutationFn: () => {
+      if (!query.data?.semester || !activeWeekNo) {
+        throw new Error("Vui lòng chọn tuần đào tạo cụ thể.");
+      }
+      return apiFetch<{ confirmed_count: number }>("/confirmations/bulk", {
+        method: "POST",
+        body: JSON.stringify({
+          semester_id: query.data.semester.id,
+          week_no: activeWeekNo,
+        }),
+      });
+    },
+    onSuccess: (res) => {
+      setConfirmFeedback(`Đã xác nhận hàng loạt ${res.confirmed_count} buổi trong tuần ${activeWeekNo}.`);
+      void qc.invalidateQueries({ queryKey: ["weekly-schedule"] });
+      void qc.invalidateQueries({ queryKey: ["workload-summary"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard-summary"] });
+    },
+    onError: (err: Error) => {
+      setConfirmFeedback(`Lỗi xác nhận hàng loạt: ${err.message}`);
+    },
+  });
 
   return (
     <div className="space-y-4">
@@ -211,6 +286,18 @@ export default function SchedulePage() {
             <CalendarDays className="mr-1.5 h-3.5 w-3.5 text-[#FF6900]" />
             Tuần hiện tại
           </Button>
+          {canManageConfirm && activeWeekNo ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={bulkConfirmMutation.isPending}
+              onClick={() => bulkConfirmMutation.mutate()}
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
+            >
+              <CheckCheck className="mr-1.5 h-3.5 w-3.5" />
+              {bulkConfirmMutation.isPending ? "Đang xác nhận..." : `Xác nhận tuần ${activeWeekNo}`}
+            </Button>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -379,13 +466,22 @@ export default function SchedulePage() {
                                       <button
                                         key={sess.sessionId}
                                         type="button"
-                                        onClick={() => setActiveSession(sess)}
+                                        onClick={() => {
+                                          setActiveSession(sess);
+                                          setConfirmPeriods(
+                                            String(sess.actual_periods ?? sess.periodCount)
+                                          );
+                                          setConfirmNotes(sess.confirmation_notes ?? "");
+                                          setConfirmFeedback(null);
+                                        }}
                                         className={`block w-full rounded-lg border p-2 text-left transition hover:shadow-sm ${
-                                          isCancelled
+                                          isCancelled || sess.confirmation_status === "CANCELLED"
                                             ? "border-slate-300 bg-slate-100 opacity-75 line-through"
-                                            : hasConflict
-                                              ? "border-[#FF6900] bg-orange-50/70"
-                                              : "border-[#E2E8F0] bg-[#F6F8FB] hover:border-[#12365A]"
+                                            : sess.confirmation_status === "CONFIRMED"
+                                              ? "border-emerald-300 bg-emerald-50/50"
+                                              : hasConflict
+                                                ? "border-[#FF6900] bg-orange-50/70"
+                                                : "border-[#E2E8F0] bg-[#F6F8FB] hover:border-[#12365A]"
                                         }`}
                                       >
                                         <div className="flex items-center justify-between gap-1">
@@ -439,6 +535,87 @@ export default function SchedulePage() {
                 <div className="flex flex-wrap gap-2">
                   <StatusChip label={activeSession.status} tone={activeSession.status === "CANCELLED" ? "danger" : "info"} />
                   <StatusChip label={activeSession.phaseType} tone="neutral" />
+                  <StatusChip status={activeSession.confirmation_status ?? "PENDING_CONFIRMATION"} />
+                </div>
+
+                {confirmFeedback ? (
+                  <div className="rounded-lg border border-blue-200 bg-blue-50 p-2.5 text-xs text-[#12365A]">
+                    {confirmFeedback}
+                  </div>
+                ) : null}
+
+                {/* Teaching Confirmation Panel (D06) */}
+                <div className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[#15243A]">Xác nhận thực dạy buổi học (D06)</span>
+                    <span className="text-[11px] text-[#59697D]">
+                      {activeSession.actual_periods !== null && activeSession.actual_periods !== undefined
+                        ? `Thực tế: ${activeSession.actual_periods} tiết`
+                        : "Chưa xác nhận"}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] text-[#59697D]">Số tiết thực dạy</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={20}
+                        step={0.5}
+                        value={confirmPeriods}
+                        onChange={(e) => setConfirmPeriods(e.target.value)}
+                        className="h-8 w-full rounded border border-[#CBD5E1] bg-white px-2 text-xs text-[#15243A]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-[#59697D]">
+                        Ghi chú (bắt buộc &ge;5 ký tự nếu vượt KH)
+                      </label>
+                      <input
+                        type="text"
+                        value={confirmNotes}
+                        onChange={(e) => setConfirmNotes(e.target.value)}
+                        placeholder="Lý do điều chỉnh..."
+                        className="h-8 w-full rounded border border-[#CBD5E1] bg-white px-2 text-xs text-[#15243A]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={confirmMutation.isPending}
+                      onClick={() => confirmMutation.mutate("CONFIRMED")}
+                      className="bg-emerald-600 text-xs text-white hover:bg-emerald-700"
+                    >
+                      <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                      Xác nhận dạy
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={confirmMutation.isPending}
+                      onClick={() => confirmMutation.mutate("DISPUTED")}
+                      className="text-xs text-red-700 border-red-200 hover:bg-red-50"
+                    >
+                      Tranh chấp
+                    </Button>
+                    {canManageConfirm ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={confirmMutation.isPending}
+                        onClick={() => confirmMutation.mutate("CANCELLED")}
+                        className="text-xs text-[#59697D]"
+                      >
+                        Hủy buổi
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="rounded-lg border border-[#E2E8F0] p-3 space-y-1.5">

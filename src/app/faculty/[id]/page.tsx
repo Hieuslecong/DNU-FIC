@@ -3,8 +3,8 @@
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, AlertTriangle } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, AlertTriangle, ShieldCheck } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -37,6 +37,18 @@ interface Faculty360Payload {
   course_departments: string[];
   verified_status: string;
   m1_status: string;
+  verification_status?: string;
+  classification_history?: Array<{
+    id: string;
+    version: number;
+    m1_status: string;
+    verification_status: string;
+    effective_from: string;
+    effective_to: string | null;
+    evidence_ref: string | null;
+    notes: string | null;
+    approved_at: string | null;
+  }>;
   source_employment_raw: string | null;
   fte: string | null;
   semester_id: string | null;
@@ -47,14 +59,24 @@ interface Faculty360Payload {
   course_count: number;
   section_count: number;
   assigned_periods: number;
+  scheduled_periods?: number;
   week_planned_periods: number;
   week_sessions_count: number;
   total_sessions_count: number;
   confirmed_periods: number | null;
-  standard_hours_actual: string | null;
-  standard_hours_forecast: string | null;
-  target_hours: string | null;
-  delta_hours: string | null;
+  planned_equivalent_hours?: number | null;
+  confirmed_equivalent_hours?: number | null;
+  adjusted_target?: number | null;
+  max_permitted_hours?: number | null;
+  remaining_workload?: number | null;
+  projected_surplus?: number | null;
+  confirmed_surplus?: number | null;
+  policy_name?: string | null;
+  policy_version_no?: number | null;
+  standard_hours_actual: number | string | null;
+  standard_hours_forecast: number | string | null;
+  target_hours: number | string | null;
+  delta_hours: number | string | null;
   workload_status: string;
   reason_codes: string[];
   today_schedule_state: string;
@@ -138,7 +160,18 @@ function Faculty360Content() {
   const initialTab = searchParams.get("tab") ?? "overview";
   const [activeTab, setActiveTab] = useState(VALID_TABS.has(initialTab) ? initialTab : "overview");
   const [scheduleWeekFilter, setScheduleWeekFilter] = useState<string>("ALL");
-  const { selectedSemesterId, selectedWeekNo } = useAuth();
+  const { user, selectedSemesterId, selectedWeekNo } = useAuth();
+  const qc = useQueryClient();
+
+  const canClassify =
+    user?.roles.some((r) =>
+      ["TECH_ADMIN", "FACULTY_LEAD", "DEPT_HEAD", "ACADEMIC_STAFF"].includes(r)
+    ) ?? false;
+
+  const [editM1Status, setEditM1Status] = useState("VERIFIED_M1");
+  const [editEvidence, setEditEvidence] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [classifyFeedback, setClassifyFeedback] = useState<string | null>(null);
 
   const query = useQuery({
     queryKey: ["faculty-detail", params.id, selectedSemesterId, selectedWeekNo],
@@ -151,6 +184,37 @@ function Faculty360Content() {
     },
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
+  });
+
+  const classifyMutation = useMutation({
+    mutationFn: () => {
+      const targetSemesterId = query.data?.semester_id ?? selectedSemesterId;
+      return apiFetch<{ updated_count: number }>("/faculty/classifications", {
+        method: "POST",
+        body: JSON.stringify({
+          semester_id: targetSemesterId,
+          items: [
+            {
+              lecturer_id: params.id,
+              m1_status: editM1Status,
+              verification_status: "VERIFIED",
+              evidence_ref: editEvidence.trim() || null,
+              notes: editNotes.trim() || null,
+            },
+          ],
+        }),
+      });
+    },
+    onSuccess: () => {
+      setClassifyFeedback("Đã lưu phiên bản phân loại M1 mới theo học kỳ.");
+      setEditEvidence("");
+      setEditNotes("");
+      void qc.invalidateQueries({ queryKey: ["faculty-detail", params.id] });
+      void qc.invalidateQueries({ queryKey: ["workload-summary"] });
+    },
+    onError: (err: Error) => {
+      setClassifyFeedback(`Lỗi cập nhật phân loại: ${err.message}`);
+    },
   });
 
   if (query.isLoading) return <LoadingSkeleton rows={6} />;
@@ -260,8 +324,16 @@ function Faculty360Content() {
             </div>
             <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
               <div className="text-xs text-[#59697D]">Giờ chuẩn &amp; Định mức (D05)</div>
-              <div className="mt-1 text-xl font-bold text-[#59697D]">Chưa thiết lập</div>
-              <div className="text-xs text-[#59697D]">Không quy đổi từ tiết kế hoạch</div>
+              <div className="mt-1 text-xl font-bold text-[#12365A]">
+                {data.planned_equivalent_hours !== null && data.planned_equivalent_hours !== undefined
+                  ? `${data.planned_equivalent_hours} g DK`
+                  : "Chưa cấu hình"}
+              </div>
+              <div className="text-xs text-[#59697D]">
+                {data.adjusted_target !== null && data.adjusted_target !== undefined
+                  ? `Định mức: ${data.adjusted_target} g · XN: ${data.confirmed_equivalent_hours ?? 0} g`
+                  : "Không tự suy diễn khi thiếu D05"}
+              </div>
             </div>
             <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
               <div className="text-xs text-[#59697D]">Lịch hôm nay ({data.today_date_ict})</div>
@@ -287,6 +359,109 @@ function Faculty360Content() {
                   </li>
                 ))}
               </ul>
+            </div>
+          ) : null}
+
+          {canClassify ? (
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-[#12365A]" />
+                  <h2 className="text-base font-semibold text-[#15243A]">
+                    Xác minh phân loại M1 theo học kỳ (D04)
+                  </h2>
+                </div>
+                <StatusChip status={data.m1_status} />
+              </div>
+
+              {classifyFeedback ? (
+                <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-[#12365A]">
+                  {classifyFeedback}
+                </div>
+              ) : null}
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  classifyMutation.mutate();
+                }}
+                className="grid grid-cols-1 gap-3 sm:grid-cols-4 items-end"
+              >
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#59697D]">Nhóm M1 mới</label>
+                  <select
+                    value={editM1Status}
+                    onChange={(e) => setEditM1Status(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-xs text-[#15243A]"
+                  >
+                    <option value="VERIFIED_M1">VERIFIED_M1 (M1 đã xác minh)</option>
+                    <option value="OTHER_CORE">OTHER_CORE (Cơ hữu khác)</option>
+                    <option value="VISITING">VISITING (Thỉnh giảng)</option>
+                    <option value="UNKNOWN">UNKNOWN (Chưa xác minh)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#59697D]">Minh chứng / QĐ</label>
+                  <input
+                    type="text"
+                    value={editEvidence}
+                    onChange={(e) => setEditEvidence(e.target.value)}
+                    placeholder="VD: QĐ-M1-2026..."
+                    className="h-9 w-full rounded-lg border border-[#CBD5E1] px-3 text-xs text-[#15243A]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#59697D]">Ghi chú</label>
+                  <input
+                    type="text"
+                    value={editNotes}
+                    onChange={(e) => setEditNotes(e.target.value)}
+                    placeholder="Ghi chú xác minh..."
+                    className="h-9 w-full rounded-lg border border-[#CBD5E1] px-3 text-xs text-[#15243A]"
+                  />
+                </div>
+                <div>
+                  <button
+                    type="submit"
+                    disabled={classifyMutation.isPending}
+                    className="h-9 w-full rounded-lg bg-[#12365A] px-4 text-xs font-semibold text-white hover:bg-[#0D2742] disabled:opacity-60"
+                  >
+                    {classifyMutation.isPending ? "Đang lưu..." : "Lưu phân loại mới"}
+                  </button>
+                </div>
+              </form>
+
+              {data.classification_history && data.classification_history.length > 0 ? (
+                <div className="overflow-x-auto border-t border-[#E2E8F0] pt-3">
+                  <div className="mb-2 text-xs font-semibold text-[#59697D]">Lịch sử thay đổi phân loại</div>
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#F6F8FB] text-[#59697D]">
+                      <tr>
+                        <th className="px-3 py-1.5">Ver</th>
+                        <th className="px-3 py-1.5">Nhóm M1</th>
+                        <th className="px-3 py-1.5">Trạng thái XM</th>
+                        <th className="px-3 py-1.5">Hiệu lực</th>
+                        <th className="px-3 py-1.5">Minh chứng</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0]">
+                      {data.classification_history.map((h) => (
+                        <tr key={h.id}>
+                          <td className="px-3 py-1.5 font-mono">v{h.version}</td>
+                          <td className="px-3 py-1.5">
+                            <StatusChip status={h.m1_status} />
+                          </td>
+                          <td className="px-3 py-1.5">{h.verification_status}</td>
+                          <td className="px-3 py-1.5">
+                            {h.effective_from} → {h.effective_to ?? "∞"}
+                          </td>
+                          <td className="px-3 py-1.5 text-[#59697D]">{h.evidence_ref ?? "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -424,17 +599,54 @@ function Faculty360Content() {
         </div>
       ) : null}
 
-      {/* Tab 3: Giờ giảng (Tiết kế hoạch + Recharts; chưa quy đổi D05) */}
+      {/* Tab 3: Giờ giảng */}
       {activeTab === "workload" ? (
         <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5">
+              <div className="text-[11px] text-[#59697D]">Tiết PC / Lịch</div>
+              <div className="mt-1 text-lg font-bold text-[#15243A]">
+                {data.scheduled_periods ?? data.assigned_periods} / {data.assigned_periods}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5">
+              <div className="text-[11px] text-[#59697D]">Tiết đã xác nhận (D06)</div>
+              <div className="mt-1 text-lg font-bold text-emerald-700">{data.confirmed_periods ?? 0}</div>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5">
+              <div className="text-[11px] text-[#59697D]">Giờ chuẩn (DK / XN)</div>
+              <div className="mt-1 text-lg font-bold text-[#12365A]">
+                {data.planned_equivalent_hours ?? "—"} / {data.confirmed_equivalent_hours ?? "—"}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5">
+              <div className="text-[11px] text-[#59697D]">Định mức DC / Trần</div>
+              <div className="mt-1 text-lg font-bold text-[#15243A]">
+                {data.adjusted_target ?? "—"} / {data.max_permitted_hours ?? "—"}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5">
+              <div className="text-[11px] text-[#59697D]">Còn lại / Vượt DK</div>
+              <div className="mt-1 text-lg font-bold text-[#15243A]">
+                {data.remaining_workload ?? "—"} / {data.projected_surplus ?? "—"}
+              </div>
+            </div>
+          </div>
+
           <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
-            <h2 className="text-base font-semibold text-[#15243A]">
-              Phân bố Tiết Kế Hoạch theo Tuần (Chưa quy đổi giờ chuẩn D05)
-            </h2>
-            <p className="mt-1 text-xs text-[#59697D]">
-              Tổng tiết phân công cả kỳ: <span className="font-bold text-[#12365A]">{data.assigned_periods}</span> tiết •
-              Giờ chuẩn thực tế / định mức: <span className="font-semibold">Chưa thiết lập (Pending D05)</span>.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-[#15243A]">
+                Phân bố Tiết Kế Hoạch theo Tuần
+              </h2>
+              <div className="flex items-center gap-2">
+                <StatusChip status={data.workload_status} />
+                {data.policy_name ? (
+                  <span className="text-xs text-[#59697D]">
+                    {data.policy_name} (v{data.policy_version_no})
+                  </span>
+                ) : null}
+              </div>
+            </div>
             <div className="mt-4 h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.weekly_breakdown}>
@@ -451,11 +663,14 @@ function Faculty360Content() {
               </ResponsiveContainer>
             </div>
           </div>
-          <PolicyPendingNotice
-            decisionIds={["D05", "D06"]}
-            title="Công thức quy đổi giờ chuẩn & xác nhận thực dạy (Stage 4)"
-            description="Chỉ hiển thị tiết kế hoạch từ TKB. Giờ chuẩn, hệ số LT/TH/đồ án và trạng thái vượt định mức chỉ kích hoạt ở Stage 4 sau khi phê duyệt D05."
-          />
+
+          {data.workload_status === "POLICY_NOT_CONFIGURED" ? (
+            <PolicyPendingNotice
+              decisionIds={["D05", "D06"]}
+              title="Chưa cấu hình quy định giờ giảng D05 cho nhóm phân loại hiện tại"
+              description="Thiết lập bản nháp và phê duyệt quy định tại Cài đặt → Quy định giờ giảng để tính giờ quy đổi chuẩn, giảm trừ và chênh lệch định mức."
+            />
+          ) : null}
         </div>
       ) : null}
 

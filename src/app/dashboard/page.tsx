@@ -44,6 +44,18 @@ interface DashboardSummaryPayload {
     conflicts_count: number;
     unresolved_assignments_count: number;
   };
+  workload_kpis?: {
+    total_assigned_periods: number;
+    total_scheduled_periods: number;
+    total_confirmed_periods: number;
+    total_planned_equivalent_hours: number | null;
+    total_confirmed_equivalent_hours: number | null;
+    under_target_count: number;
+    over_target_count: number;
+    over_max_limit_count: number;
+    policy_not_configured_count: number;
+    unverified_m1_count: number;
+  };
   daily_distribution: Array<{
     date: string;
     day_label: string;
@@ -209,6 +221,56 @@ export default function DashboardPage() {
               </div>
             </Link>
           </div>
+
+          {data.workload_kpis ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Link
+                href="/workload"
+                className="rounded-xl border border-[#E2E8F0] bg-white p-4 transition hover:border-[#12365A]"
+              >
+                <div className="text-xs font-medium text-[#59697D]">Tiến độ xác nhận thực dạy (D06)</div>
+                <div className="mt-1.5 text-2xl font-bold tabular-nums text-[#15243A]">
+                  {data.workload_kpis.total_confirmed_periods.toLocaleString("vi-VN")} /{" "}
+                  {data.workload_kpis.total_scheduled_periods.toLocaleString("vi-VN")} tiết
+                </div>
+                <div className="mt-0.5 text-[11px] text-[#59697D]">
+                  Không tự suy diễn buổi kế hoạch thành thực dạy
+                </div>
+              </Link>
+
+              <Link
+                href="/workload"
+                className="rounded-xl border border-[#E2E8F0] bg-white p-4 transition hover:border-[#12365A]"
+              >
+                <div className="text-xs font-medium text-[#59697D]">Giờ chuẩn quy đổi (DK / XN)</div>
+                <div className="mt-1.5 text-2xl font-bold tabular-nums text-[#12365A]">
+                  {data.workload_kpis.total_planned_equivalent_hours !== null
+                    ? `${data.workload_kpis.total_planned_equivalent_hours.toLocaleString("vi-VN")} g`
+                    : "Chưa cấu hình D05"}
+                </div>
+                <div className="mt-0.5 text-[11px] text-[#59697D]">
+                  Đã xác nhận:{" "}
+                  {data.workload_kpis.total_confirmed_equivalent_hours !== null
+                    ? `${data.workload_kpis.total_confirmed_equivalent_hours.toLocaleString("vi-VN")} g`
+                    : "—"}
+                </div>
+              </Link>
+
+              <Link
+                href="/workload"
+                className="rounded-xl border border-[#E2E8F0] bg-white p-4 transition hover:border-[#12365A]"
+              >
+                <div className="text-xs font-medium text-[#59697D]">Cảnh báo định mức &amp; Chính sách</div>
+                <div className="mt-1.5 text-2xl font-bold tabular-nums text-[#15243A]">
+                  {data.workload_kpis.under_target_count} thiếu / {data.workload_kpis.over_target_count} vượt
+                </div>
+                <div className="mt-0.5 text-[11px] text-[#59697D]">
+                  Vượt trần: {data.workload_kpis.over_max_limit_count} · Thiếu QĐ:{" "}
+                  {data.workload_kpis.policy_not_configured_count}
+                </div>
+              </Link>
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 lg:col-span-7">

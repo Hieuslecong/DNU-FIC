@@ -9,7 +9,7 @@ const VIEWPORTS = [
   { name: "390x844", width: 390, height: 844 },
 ];
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), "docs/evidence/stage-03");
+const SCREENSHOT_DIR = path.resolve(process.cwd(), "docs/evidence/stage-04");
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headless)", () => {
@@ -104,7 +104,7 @@ test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headles
         fullPage: false,
       });
 
-      // 5. Faculty 360° (5 Tabs)
+      // 5. Faculty 360° (5 Tabs + Tab 3 Workload)
       await page.getByRole("link", { name: /Xem hồ sơ đầy đủ/i }).click();
       await page.waitForURL("**/faculty/**");
       await expect(page.getByRole("button", { name: "1. Tổng quan" })).toBeVisible();
@@ -118,8 +118,27 @@ test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headles
         fullPage: false,
       });
 
-      // 6. Excel Import Wizard (/settings -> Nhập thời khóa biểu)
+      await page.getByRole("button", { name: "3. Giờ giảng" }).click();
+      await expect(page.getByRole("heading", { name: /Phân bố Tiết Kế Hoạch theo Tuần/i })).toBeVisible();
+      await page.waitForTimeout(300);
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `${vp.name}-05b-faculty-360-workload.png`),
+        fullPage: false,
+      });
+
+      // 6. Settings -> Quy định giờ giảng & Import Wizard
       await page.goto("/settings", { waitUntil: "networkidle" });
+      await page.getByRole("button", { name: "Quy định giờ giảng" }).click();
+      await expect(page.getByRole("heading", { name: /Lịch sử phiên bản quy định giờ giảng/i })).toBeVisible();
+      const polOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(polOverflow, `Horizontal overflow on Policy Settings at ${vp.name}`).toBe(false);
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `${vp.name}-09-policy-settings.png`),
+        fullPage: false,
+      });
+
       await page.getByRole("button", { name: "Nhập thời khóa biểu" }).click();
       await expect(page.getByText(/Bước 1 — Chọn học kỳ đích/i)).toBeVisible();
       const impOverflow = await page.evaluate(
@@ -141,6 +160,19 @@ test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headles
       expect(schedOverflow, `Horizontal overflow on Weekly Schedule outer doc at ${vp.name}`).toBe(false);
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, `${vp.name}-07-weekly-schedule.png`),
+        fullPage: false,
+      });
+
+      // 8. Executive Workload & Classification Page (/workload)
+      await page.goto("/workload", { waitUntil: "networkidle" });
+      await expect(page.getByRole("heading", { name: /Giờ giảng & Định mức điều hành/i })).toBeVisible();
+      await page.waitForTimeout(600);
+      const workOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(workOverflow, `Horizontal overflow on Workload page at ${vp.name}`).toBe(false);
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `${vp.name}-08-workload.png`),
         fullPage: false,
       });
 

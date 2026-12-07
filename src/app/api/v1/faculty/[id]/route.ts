@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthContext, jsonError, RoleCode } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { loadSemesterScheduleBundle } from "@/services/schedule/semester-data";
+import { buildScheduleEventKey } from "@/services/workload/workload-calculator";
+import { computeSemesterWorkloadReport } from "@/services/workload/workload-service";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -66,12 +68,43 @@ export async function GET(
 
   const lecAssignments = bundle.assignments.filter((a) => a.lecturerId === lec.id);
   const lecAssignmentIds = new Set(lecAssignments.map((a) => a.id));
-  const lecSessions = bundle.sessions.filter((s) => s.lecturerId === lec.id);
+  const assignmentById = new Map(lecAssignments.map((a) => [a.id, a]));
   const lecConflicts = bundle.conflicts.filter((c) =>
     c.assignmentIds.some((aid) => lecAssignmentIds.has(aid))
   );
 
+  const confirmations = bundle.semester
+    ? await prisma.teachingConfirmation.findMany({
+        where: { semesterId: bundle.semester.id, lecturerId: lec.id },
+      })
+    : [];
+  const confByKey = new Map(confirmations.map((c) => [c.eventKey, c]));
+
+  const lecSessions = bundle.sessions
+    .filter((s) => s.lecturerId === lec.id)
+    .map((s) => {
+      const a = assignmentById.get(s.assignmentId);
+      const eventKey = a ? buildScheduleEventKey(a.businessKey, s.date, s.status === "MAKEUP") : null;
+      const conf = eventKey ? confByKey.get(eventKey) : undefined;
+      return {
+        ...s,
+        event_key: eventKey,
+        confirmation_status: conf?.status ?? "PENDING_CONFIRMATION",
+        actual_periods: conf ? Number(conf.actualPeriods) : null,
+      };
+    });
+
   const selectedWeekNo = bundle.selectedWeek?.weekNo ?? null;
+
+  const workloadReport = bundle.semester
+    ? await computeSemesterWorkloadReport({
+        auth,
+        semesterId: bundle.semester.id,
+        weekNo: selectedWeekNo,
+        allowSyntheticPolicies: lec.isSynthetic,
+      })
+    : null;
+  const workloadRow = workloadReport?.items?.find((item) => item.lecturer_id === lec.id) ?? null;
   const todaySessions = lecSessions.filter((s) => s.date === bundle.todayIct);
   const weekSessions = lecSessions.filter(
     (s) => (selectedWeekNo !== null ? s.weekNo === selectedWeekNo : true)
@@ -127,6 +160,18 @@ export async function GET(
     course_departments: courseDepts,
     verified_status: lec.verifiedStatus,
     m1_status: profile?.m1Status ?? "UNKNOWN",
+    verification_status: profile?.verificationStatus ?? "UNVERIFIED",
+    classification_history: profiles.map((p) => ({
+      id: p.id,
+      version: p.version,
+      m1_status: p.m1Status,
+      verification_status: p.verificationStatus,
+      effective_from: p.effectiveFrom instanceof Date ? p.effectiveFrom.toISOString().slice(0, 10) : String(p.effectiveFrom),
+      effective_to: p.effectiveTo instanceof Date ? p.effectiveTo.toISOString().slice(0, 10) : p.effectiveTo ? String(p.effectiveTo) : null,
+      evidence_ref: p.evidenceRef,
+      notes: p.notes,
+      approved_at: p.approvedAt instanceof Date ? p.approvedAt.toISOString() : null,
+    })),
     source_employment_raw: profile?.sourceEmploymentRaw ?? null,
     fte: profile?.fte ? profile.fte.toString() : null,
     semester_id: bundle.semester?.id ?? null,
@@ -142,19 +187,29 @@ export async function GET(
     course_count: courses.length,
     section_count: sections.length,
     assigned_periods: assignedPeriodsTotal,
+    scheduled_periods: workloadRow?.scheduled_periods ?? activeAllSessions.reduce((sum, s) => sum + (s.periodCount || 0), 0),
     week_planned_periods: weekPlannedPeriods,
     week_sessions_count: activeWeekSessions.length,
     total_sessions_count: activeAllSessions.length,
-    confirmed_periods: null,
-    standard_hours_actual: null,
-    standard_hours_forecast: null,
-    target_hours: null,
-    delta_hours: null,
-    workload_status: "UNKNOWN",
-    reason_codes: [
+    confirmed_periods: workloadRow?.confirmed_periods ?? 0,
+    planned_equivalent_hours: workloadRow?.planned_equivalent_hours ?? null,
+    confirmed_equivalent_hours: workloadRow?.confirmed_equivalent_hours ?? null,
+    standard_hours_actual: workloadRow?.confirmed_equivalent_hours ?? null,
+    standard_hours_forecast: workloadRow?.planned_equivalent_hours ?? null,
+    target_hours: workloadRow?.adjusted_target ?? null,
+    adjusted_target: workloadRow?.adjusted_target ?? null,
+    max_permitted_hours: workloadRow?.max_permitted_hours ?? null,
+    remaining_workload: workloadRow?.remaining_workload ?? null,
+    projected_surplus: workloadRow?.projected_surplus ?? null,
+    confirmed_surplus: workloadRow?.confirmed_surplus ?? null,
+    delta_hours: workloadRow?.confirmed_surplus ?? null,
+    policy_version_id: workloadRow?.policy_version_id ?? null,
+    policy_name: workloadRow?.policy_name ?? null,
+    policy_version_no: workloadRow?.policy_version_no ?? null,
+    workload_status: workloadRow?.workload_status ?? "POLICY_NOT_CONFIGURED",
+    reason_codes: workloadRow?.reason_codes ?? [
       ...(lecAssignments.length === 0 ? ["SCHEDULE_NOT_IMPORTED"] : []),
       "POLICY_MISSING_D05",
-      "CONFIRMATION_MISSING_D06",
     ],
     today_schedule_state: todaySessions.length > 0 ? "SCHEDULED" : "NO_RECORD_UNKNOWN",
     today_sessions: todaySessions,

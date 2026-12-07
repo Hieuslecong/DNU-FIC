@@ -11,6 +11,7 @@ import {
   LoadingSkeleton,
 } from "@/components/StateViews";
 import { ImportWizardTab } from "@/components/ImportWizardTab";
+import { PolicySettingsTab } from "@/components/PolicySettingsTab";
 
 interface AcademicWeek {
   id: string;
@@ -33,7 +34,7 @@ interface AuditItem {
 
 export default function SettingsPage() {
   const { user, selectedSemesterId, policyStatus } = useAuth();
-  const [tab, setTab] = useState<"semesters" | "import" | "audit">("semesters");
+  const [tab, setTab] = useState<"semesters" | "policies" | "import" | "audit">("semesters");
 
   const canAudit = user?.roles.some((r) => ["TECH_ADMIN", "FACULTY_LEAD", "AUDITOR"].includes(r)) ?? false;
 
@@ -67,6 +68,15 @@ export default function SettingsPage() {
           }`}
         >
           Học kỳ & Tuần đào tạo
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("policies")}
+          className={`border-b-2 px-2 py-3 text-sm font-medium ${
+            tab === "policies" ? "border-[#12365A] text-[#12365A]" : "border-transparent text-[#59697D]"
+          }`}
+        >
+          Quy định giờ giảng
         </button>
         <button
           type="button"
@@ -137,6 +147,8 @@ export default function SettingsPage() {
           )}
         </div>
       ) : null}
+
+      {tab === "policies" ? <PolicySettingsTab /> : null}
 
       {tab === "import" ? <ImportWizardTab /> : null}
 

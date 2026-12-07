@@ -42,11 +42,21 @@ export interface DepartmentRead {
   name: string;
 }
 
+export interface AcademicYearRead {
+  id: string;
+  code: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  status: string;
+}
+
 export interface AppContextPayload {
   user: UserSummary;
   active_semester_id: string | null;
   active_semester_code: string | null;
   departments?: DepartmentRead[];
+  academic_years?: AcademicYearRead[];
   policy_status: Record<string, string>;
 }
 
@@ -54,6 +64,7 @@ interface AuthContextValue {
   user: UserSummary | null;
   semesters: SemesterRead[];
   departments: DepartmentRead[];
+  academicYears: AcademicYearRead[];
   selectedSemesterId: string;
   setSelectedSemesterId: (id: string) => void;
   selectedWeekNo: number | null;
@@ -72,6 +83,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserSummary | null>(null);
   const [semesters, setSemesters] = useState<SemesterRead[]>([]);
   const [departments, setDepartments] = useState<DepartmentRead[]>([]);
+  const [academicYears, setAcademicYears] = useState<AcademicYearRead[]>([]);
   const [selectedSemesterId, setSelectedSemesterIdState] = useState<string>("");
   const [selectedWeekNo, setSelectedWeekNo] = useState<number | null>(null);
   const [policyStatus, setPolicyStatus] = useState<Record<string, string>>({});
@@ -95,6 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(ctx.user);
       setPolicyStatus(ctx.policy_status);
       setDepartments(ctx.departments ?? []);
+      setAcademicYears(ctx.academic_years ?? []);
       setSemesters(semList);
       const storedId =
         typeof window !== "undefined" ? window.sessionStorage.getItem("dnu_fic_semester_id") : null;
@@ -106,6 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(null);
       setSemesters([]);
       setDepartments([]);
+      setAcademicYears([]);
     } finally {
       setLoading(false);
     }
@@ -147,6 +161,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       semesters,
       departments,
+      academicYears,
       selectedSemesterId,
       setSelectedSemesterId,
       selectedWeekNo,
@@ -157,7 +172,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       logout,
       refreshContext,
     }),
-    [user, semesters, departments, selectedSemesterId, setSelectedSemesterId, selectedWeekNo, policyStatus, loading, login, logout, refreshContext]
+    [user, semesters, departments, academicYears, selectedSemesterId, setSelectedSemesterId, selectedWeekNo, policyStatus, loading, login, logout, refreshContext]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

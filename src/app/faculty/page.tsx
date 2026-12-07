@@ -3,7 +3,7 @@
 import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ColumnDef,
   VisibilityState,
@@ -14,10 +14,12 @@ import {
 import {
   AlertTriangle,
   ArrowUpDown,
+  CheckSquare,
   Columns3,
   Download,
   ExternalLink,
   Search,
+  Upload,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
@@ -124,7 +126,7 @@ interface QuickDrawerDetail {
 const FILTER_CHIPS = [
   { value: "", label: "Tất cả" },
   { value: "VERIFIED_M1", label: "M1 đã xác minh" },
-  { value: "OTHER_PERMANENT", label: "Cơ hữu khác" },
+  { value: "OTHER_CORE", label: "Cơ hữu khác" },
   { value: "VISITING", label: "Thỉnh giảng" },
   { value: "UNKNOWN", label: "Chưa xác minh" },
 ];
@@ -141,6 +143,7 @@ function FacultyDirectoryContent() {
   const searchParams = useSearchParams();
   const initialM1 = searchParams.get("m1_status") ?? "";
   const { user, departments, selectedSemesterId, selectedWeekNo } = useAuth();
+  const qc = useQueryClient();
 
   const [m1Filter, setM1Filter] = useState(initialM1);
   const [departmentFilter, setDepartmentFilter] = useState("");
@@ -156,11 +159,25 @@ function FacultyDirectoryContent() {
     week_stats: true,
   });
   const [selectedFaculty, setSelectedFaculty] = useState<FacultyItem | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkM1Status, setBulkM1Status] = useState("VERIFIED_M1");
+  const [bulkEvidence, setBulkEvidence] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
+  const [importEvidence, setImportEvidence] = useState("M1_OFFICIAL_ROSTER");
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [classifyMsg, setClassifyMsg] = useState<string | null>(null);
 
   const canExport =
     user?.roles.some((r) =>
       ["TECH_ADMIN", "FACULTY_LEAD", "DEPT_HEAD", "ACADEMIC_STAFF", "AUDITOR"].includes(r)
     ) ?? false;
+  const canClassify =
+    user?.roles.some((r) =>
+      ["TECH_ADMIN", "FACULTY_LEAD", "DEPT_HEAD", "ACADEMIC_STAFF"].includes(r)
+    ) ?? false;
+  const canImportM1 =
+    user?.roles.some((r) => ["TECH_ADMIN", "FACULTY_LEAD", "ACADEMIC_STAFF"].includes(r)) ?? false;
 
   const query = useQuery({
     queryKey: [
@@ -213,8 +230,88 @@ function FacultyDirectoryContent() {
     return `/api/v1/faculty/export?${params.toString()}`;
   }, [selectedSemesterId, selectedWeekNo, departmentFilter, m1Filter, searchInput, sortBy, sortDir]);
 
+  const bulkClassifyMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<{ updated_count: number }>("/faculty/classifications", {
+        method: "POST",
+        body: JSON.stringify({
+          semester_id: selectedSemesterId,
+          items: Array.from(selectedIds).map((id) => ({
+            lecturer_id: id,
+            m1_status: bulkM1Status,
+            verification_status: "VERIFIED",
+            evidence_ref: bulkEvidence.trim() || null,
+          })),
+        }),
+      }),
+    onSuccess: (res) => {
+      setClassifyMsg(`Đã cập nhật phân loại D04 cho ${res.updated_count} giảng viên.`);
+      setSelectedIds(new Set());
+      setBulkOpen(false);
+      void qc.invalidateQueries({ queryKey: ["faculty-directory"] });
+      void qc.invalidateQueries({ queryKey: ["workload-summary"] });
+    },
+    onError: (err: Error) => {
+      setClassifyMsg(`Lỗi phân loại hàng loạt: ${err.message}`);
+    },
+  });
+
+  const importM1Mutation = useMutation({
+    mutationFn: async () => {
+      if (!importFile) throw new Error("Vui lòng chọn file Excel danh sách M1 (.xlsx).");
+      const fd = new FormData();
+      fd.set("semester_id", selectedSemesterId);
+      fd.set("evidence_ref", importEvidence.trim() || "M1_EXCEL_IMPORT");
+      fd.set("file", importFile);
+      const res = await fetch("/api/v1/faculty/classifications/import", {
+        method: "POST",
+        body: fd,
+        credentials: "include",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error?.message ?? "Import M1 thất bại.");
+      }
+      return json as { updated_count: number; unmatched_codes: string[]; rejected_tokens: string[] };
+    },
+    onSuccess: (res) => {
+      setClassifyMsg(
+        `Đã cập nhật ${res.updated_count} hồ sơ từ Excel M1. Mã không khớp: ${res.unmatched_codes.length}; giá trị bị từ chối: ${res.rejected_tokens.length}.`
+      );
+      setImportOpen(false);
+      setImportFile(null);
+      void qc.invalidateQueries({ queryKey: ["faculty-directory"] });
+      void qc.invalidateQueries({ queryKey: ["workload-summary"] });
+    },
+    onError: (err: Error) => {
+      setClassifyMsg(`Lỗi import Excel M1: ${err.message}`);
+    },
+  });
+
   const columns = useMemo<ColumnDef<FacultyItem>[]>(
     () => [
+      ...(canClassify
+        ? [
+            {
+              id: "select",
+              header: "",
+              cell: ({ row }: { row: { original: FacultyItem } }) => (
+                <input
+                  type="checkbox"
+                  aria-label={`Chọn ${row.original.full_name}`}
+                  checked={selectedIds.has(row.original.id)}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => {
+                    const next = new Set(selectedIds);
+                    if (e.target.checked) next.add(row.original.id);
+                    else next.delete(row.original.id);
+                    setSelectedIds(next);
+                  }}
+                />
+              ),
+            } as ColumnDef<FacultyItem>,
+          ]
+        : []),
       {
         id: "full_name",
         accessorKey: "full_name",
@@ -368,7 +465,7 @@ function FacultyDirectoryContent() {
         ),
       },
     ],
-    [sortBy, query.data?.selected_week_no]
+    [sortBy, query.data?.selected_week_no, canClassify, selectedIds]
   );
 
   const table = useReactTable({
@@ -393,6 +490,30 @@ function FacultyDirectoryContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canClassify && selectedIds.size > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setBulkOpen((v) => !v)}
+              className="bg-[#12365A] text-white hover:bg-[#0D2742]"
+            >
+              <CheckSquare className="mr-1.5 h-3.5 w-3.5" />
+              Phân loại ({selectedIds.size})
+            </Button>
+          ) : null}
+
+          {canImportM1 ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setImportOpen((v) => !v)}
+            >
+              <Upload className="mr-1.5 h-3.5 w-3.5" />
+              Import M1 (.xlsx)
+            </Button>
+          ) : null}
+
           <div className="relative">
             <Button
               type="button"
@@ -436,6 +557,88 @@ function FacultyDirectoryContent() {
           ) : null}
         </div>
       </div>
+
+      {/* Feedback & Inline Drawers for Bulk Classify / Import M1 */}
+      {classifyMsg ? (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs text-[#12365A]">
+          {classifyMsg}
+        </div>
+      ) : null}
+
+      {bulkOpen && canClassify && selectedIds.size > 0 ? (
+        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-[#12365A]/30 bg-white p-4">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[#59697D]">Nhóm M1 áp dụng</label>
+            <select
+              value={bulkM1Status}
+              onChange={(e) => setBulkM1Status(e.target.value)}
+              className="h-9 rounded-lg border border-[#CBD5E1] px-2.5 text-xs text-[#15243A]"
+            >
+              <option value="VERIFIED_M1">VERIFIED_M1 (M1 đã xác minh)</option>
+              <option value="OTHER_CORE">OTHER_CORE (Cơ hữu khác)</option>
+              <option value="VISITING">VISITING (Thỉnh giảng)</option>
+              <option value="UNKNOWN">UNKNOWN (Chưa xác minh)</option>
+            </select>
+          </div>
+          <div className="min-w-[220px] flex-1">
+            <label className="mb-1 block text-xs font-medium text-[#59697D]">Số quyết định / Minh chứng (D04)</label>
+            <input
+              type="text"
+              value={bulkEvidence}
+              onChange={(e) => setBulkEvidence(e.target.value)}
+              placeholder="VD: DS M1 HK2 2026-2027..."
+              className="h-9 w-full rounded-lg border border-[#CBD5E1] px-3 text-xs text-[#15243A]"
+            />
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            disabled={bulkClassifyMutation.isPending}
+            onClick={() => bulkClassifyMutation.mutate()}
+            className="bg-[#12365A] text-white"
+          >
+            {bulkClassifyMutation.isPending ? "Đang lưu..." : `Lưu phân loại (${selectedIds.size} GV)`}
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setBulkOpen(false)}>
+            Đóng
+          </Button>
+        </div>
+      ) : null}
+
+      {importOpen && canImportM1 ? (
+        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-[#CBD5E1] bg-white p-4">
+          <div className="min-w-[200px]">
+            <label className="mb-1 block text-xs font-medium text-[#59697D]">File danh sách M1 (.xlsx: ma_nv, phan_loai)</label>
+            <input
+              type="file"
+              accept=".xlsx"
+              onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
+              className="text-xs text-[#15243A]"
+            />
+          </div>
+          <div className="min-w-[200px] flex-1">
+            <label className="mb-1 block text-xs font-medium text-[#59697D]">Minh chứng / Nguồn danh sách</label>
+            <input
+              type="text"
+              value={importEvidence}
+              onChange={(e) => setImportEvidence(e.target.value)}
+              className="h-9 w-full rounded-lg border border-[#CBD5E1] px-3 text-xs text-[#15243A]"
+            />
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            disabled={importM1Mutation.isPending || !importFile}
+            onClick={() => importM1Mutation.mutate()}
+            className="bg-[#12365A] text-white"
+          >
+            {importM1Mutation.isPending ? "Đang import..." : "Xác nhận Import M1"}
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(false)}>
+            Đóng
+          </Button>
+        </div>
+      ) : null}
 
       {/* Filters Bar */}
       <div className="flex flex-col gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 lg:flex-row lg:items-center lg:justify-between">

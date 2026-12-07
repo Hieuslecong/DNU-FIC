@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { normalizeNameKey } from "@/services/import/excel-parser";
 import { loadSemesterScheduleBundle } from "@/services/schedule/semester-data";
 import { addDaysDateOnly, toDateOnly } from "@/services/schedule/schedule-engine";
+import { buildScheduleEventKey } from "@/services/workload/workload-calculator";
 
 export async function GET(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") ?? crypto.randomUUID();
@@ -36,15 +37,25 @@ export async function GET(req: NextRequest) {
   });
 
   // Load lecturer metadata (degree, home dept, M1 status) for known lecturers
-  const lecturers = await prisma.lecturer.findMany({
-    include: {
-      department: true,
-      semesterProfiles: bundle.semester
-        ? { where: { semesterId: bundle.semester.id }, orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }] }
-        : false,
-    },
-  });
+  const [lecturers, confirmations] = await Promise.all([
+    prisma.lecturer.findMany({
+      include: {
+        department: true,
+        semesterProfiles: bundle.semester
+          ? { where: { semesterId: bundle.semester.id }, orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }] }
+          : false,
+      },
+    }),
+    bundle.semester
+      ? prisma.teachingConfirmation.findMany({
+          where: { semesterId: bundle.semester.id },
+          select: { eventKey: true, status: true, actualPeriods: true, notes: true },
+        })
+      : Promise.resolve([]),
+  ]);
   const lecById = new Map(lecturers.map((l) => [l.id, l]));
+  const confByKey = new Map(confirmations.map((c) => [c.eventKey, c]));
+  const assignmentById = new Map(bundle.assignments.map((a) => [a.id, a]));
 
   // Determine active date window (7 days Mon..Sun of selected week)
   const weekStart =
@@ -87,7 +98,15 @@ export async function GET(req: NextRequest) {
     total_week_periods: number;
     total_week_sessions: number;
     conflict_count: number;
-    sessions: Array<(typeof weekSessions)[number] & { conflicts: typeof bundle.conflicts }>;
+    sessions: Array<
+      (typeof weekSessions)[number] & {
+        conflicts: typeof bundle.conflicts;
+        event_key: string | null;
+        confirmation_status: string;
+        actual_periods: number | null;
+        confirmation_notes: string | null;
+      }
+    >;
   }
 
   const groupMap = new Map<string, ResourceGroup>();
@@ -150,7 +169,17 @@ export async function GET(req: NextRequest) {
       grp.total_week_sessions += 1;
     }
     if (rowConflicts.length > 0) grp.conflict_count += 1;
-    grp.sessions.push({ ...s, conflicts: rowConflicts });
+    const assign = assignmentById.get(s.assignmentId);
+    const eventKey = assign ? buildScheduleEventKey(assign.businessKey, s.date, s.status === "MAKEUP") : null;
+    const conf = eventKey ? confByKey.get(eventKey) : undefined;
+    grp.sessions.push({
+      ...s,
+      conflicts: rowConflicts,
+      event_key: eventKey,
+      confirmation_status: conf?.status ?? "PENDING_CONFIRMATION",
+      actual_periods: conf ? Number(conf.actualPeriods) : null,
+      confirmation_notes: conf?.notes ?? null,
+    });
   }
 
   let resources = Array.from(groupMap.values());
