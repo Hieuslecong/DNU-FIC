@@ -32,12 +32,11 @@ export async function GET(req: NextRequest) {
   const limit = limitRaw ? Number(limitRaw) : 30;
   let lecturerIdFilter = sp.get("lecturer_id")?.trim() || null;
 
-  if (
-    auth.roles.size === 1 &&
-    auth.roles.has(RoleCode.LECTURER) &&
-    auth.user.lecturerId
-  ) {
-    lecturerIdFilter = auth.user.lecturerId;
+  if (auth.roles.size === 1 && auth.roles.has(RoleCode.LECTURER)) {
+    if (lecturerIdFilter && lecturerIdFilter !== auth.user.lecturerId) {
+      return jsonError(403, "FORBIDDEN_SCOPE", "Chỉ được xem điều phối lịch của chính mình.", requestId);
+    }
+    lecturerIdFilter = auth.user.lecturerId ?? "00000000-0000-0000-0000-000000000000";
   }
 
   const items = await listCoordinationRequests({

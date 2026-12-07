@@ -17,6 +17,7 @@ const confirmationMutationSchema = z.object({
   planned_periods: z.number().min(0).max(20),
   actual_periods: z.number().min(0).max(20),
   status: z.enum(["PLANNED", "PENDING_CONFIRMATION", "CONFIRMED", "CANCELLED", "RESCHEDULED", "DISPUTED"]),
+  expected_revision: z.number().int().min(0).optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
   evidence_ref: z.string().trim().max(255).nullable().optional(),
 });
@@ -177,6 +178,15 @@ export async function POST(req: NextRequest) {
   const existing = await prisma.teachingConfirmation.findUnique({
     where: { semesterId_eventKey: { semesterId: data.semester_id, eventKey } },
   });
+
+  if (data.expected_revision !== undefined && (existing?.revision ?? 0) !== data.expected_revision) {
+    return jsonError(
+      409,
+      "CONCURRENT_MODIFICATION",
+      "Xác nhận buổi dạy vừa được cập nhật bởi phiên khác. Vui lòng tải lại trước khi lưu.",
+      requestId
+    );
+  }
 
   const historyEntry = {
     at: new Date().toISOString(),

@@ -1,5 +1,6 @@
 import { AuthContext, RoleCode } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { checkBatchDepartmentAuthorization } from "@/services/import/import-service";
 import { computeDataQualitySummary } from "@/services/quality/data-quality-service";
 import { hasHrQualityReadPrivilege } from "@/services/quality/security-sanitizer";
 import { queryFacultyDirectory } from "@/services/schedule/faculty-query";
@@ -425,9 +426,16 @@ export const REPORT_REGISTRY: ReportDefinition[] = [
       );
       if (check.forbidden) return { forbidden: true, metadata: check.meta, columns: [], rows: [] };
       const targetWeek = bundle.selectedWeek?.weekNo ?? filters.weekNo;
+      const isSelf = auth.roles.size === 1 && auth.roles.has(RoleCode.LECTURER);
+      if (isSelf && filters.lecturerId && filters.lecturerId !== auth.user.lecturerId) {
+        return { forbidden: true, metadata: { ...check.meta, scope: "FORBIDDEN" }, columns: [], rows: [] };
+      }
+      const enforcedLecturerId = isSelf
+        ? (auth.user.lecturerId ?? "00000000-0000-0000-0000-000000000000")
+        : filters.lecturerId;
       const sessions = bundle.sessions
         .filter((s) => (targetWeek !== null && targetWeek !== undefined ? s.weekNo === targetWeek : true))
-        .filter((s) => !filters.lecturerId || s.lecturerId === filters.lecturerId);
+        .filter((s) => !enforcedLecturerId || s.lecturerId === enforcedLecturerId);
       return {
         metadata: check.meta,
         columns: [
@@ -528,13 +536,15 @@ export const REPORT_REGISTRY: ReportDefinition[] = [
         "Tổng hợp lịch sử đối soát file Excel TKB."
       );
       if (check.forbidden) return { forbidden: true, metadata: check.meta, columns: [], rows: [] };
-      const batches = sem
+      const deptIds = auth.authorizedDepartmentIds();
+      const rawBatches = sem
         ? await prisma.importBatch.findMany({
             where: { semesterId: sem.id },
             include: { _count: { select: { rows: true, issues: true, assignments: true } } },
             orderBy: { createdAt: "desc" },
           })
         : [];
+      const batches = rawBatches.filter((b) => checkBatchDepartmentAuthorization(b.summaryJson, deptIds));
       return {
         metadata: check.meta,
         columns: [
@@ -595,13 +605,18 @@ export const REPORT_REGISTRY: ReportDefinition[] = [
       if (check.forbidden) return { forbidden: true, metadata: check.meta, columns: [], rows: [] };
       const deptIds = auth.authorizedDepartmentIds();
       const isSelf = auth.roles.size === 1 && auth.roles.has(RoleCode.LECTURER);
+      if (isSelf && filters.lecturerId && filters.lecturerId !== auth.user.lecturerId) {
+        return { forbidden: true, metadata: { ...check.meta, scope: "FORBIDDEN" }, columns: [], rows: [] };
+      }
+      const enforcedLecturerId = isSelf
+        ? (auth.user.lecturerId ?? "00000000-0000-0000-0000-000000000000")
+        : filters.lecturerId;
       const aggs = sem
         ? await prisma.surveyAggregate.findMany({
             where: {
               semesterId: sem.id,
               publishState: "PUBLISHED",
-              ...(isSelf && auth.user.lecturerId ? { lecturerId: auth.user.lecturerId } : {}),
-              ...(filters.lecturerId ? { lecturerId: filters.lecturerId } : {}),
+              ...(enforcedLecturerId ? { lecturerId: enforcedLecturerId } : {}),
               ...(deptIds !== null
                 ? { lecturer: { departmentId: { in: deptIds.length > 0 ? deptIds : ["00000000-0000-0000-0000-000000000000"] } } }
                 : filters.departmentId
@@ -675,12 +690,17 @@ export const REPORT_REGISTRY: ReportDefinition[] = [
       if (check.forbidden) return { forbidden: true, metadata: check.meta, columns: [], rows: [] };
       const deptIds = auth.authorizedDepartmentIds();
       const isSelf = auth.roles.size === 1 && auth.roles.has(RoleCode.LECTURER);
+      if (isSelf && filters.lecturerId && filters.lecturerId !== auth.user.lecturerId) {
+        return { forbidden: true, metadata: { ...check.meta, scope: "FORBIDDEN" }, columns: [], rows: [] };
+      }
+      const enforcedLecturerId = isSelf
+        ? (auth.user.lecturerId ?? "00000000-0000-0000-0000-000000000000")
+        : filters.lecturerId;
       const rows = sem
         ? await prisma.lecturerSelfAssessment.findMany({
             where: {
               semesterId: sem.id,
-              ...(isSelf && auth.user.lecturerId ? { lecturerId: auth.user.lecturerId } : {}),
-              ...(filters.lecturerId ? { lecturerId: filters.lecturerId } : {}),
+              ...(enforcedLecturerId ? { lecturerId: enforcedLecturerId } : {}),
               ...(deptIds !== null
                 ? { lecturer: { departmentId: { in: deptIds.length > 0 ? deptIds : ["00000000-0000-0000-0000-000000000000"] } } }
                 : filters.departmentId

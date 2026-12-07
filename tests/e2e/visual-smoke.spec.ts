@@ -9,7 +9,10 @@ const VIEWPORTS = [
   { name: "390x844", width: 390, height: 844 },
 ];
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), "docs/evidence/stage-06");
+const SCREENSHOT_DIR = path.resolve(
+  process.cwd(),
+  process.env.E2E_SCREENSHOT_DIR ?? "docs/evidence/stage-07"
+);
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headless)", () => {
@@ -286,6 +289,12 @@ test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headles
         path: path.join(SCREENSHOT_DIR, `${vp.name}-11-reports-center.png`),
         fullPage: false,
       });
+
+      // Verify A4 print stylesheet cleanly hides .no-print toolbar while keeping formal report header visible
+      await page.emulateMedia({ media: "print" });
+      await expect(page.getByRole("heading", { name: /Trung tâm Báo cáo Thống nhất/i })).toBeHidden();
+      await expect(page.getByRole("heading", { name: /Danh sách giảng viên theo học kỳ/i })).toBeVisible();
+      await page.emulateMedia({ media: "screen" });
 
       expect(consoleErrors, `Console errors at ${vp.name}`).toEqual([]);
       expect(pageErrors, `Page errors at ${vp.name}`).toEqual([]);

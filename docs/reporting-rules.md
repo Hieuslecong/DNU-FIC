@@ -15,10 +15,10 @@
 | 5 | `RPT_WORKLOAD_NORM` | Workload Norm & Gap Comparison | Displays `null` / `"CHƯA CẤU HÌNH D05"` when no approved decree applies (`D05`); never coerces missing rules to `0` |
 | 6 | `RPT_WEEKLY_SCHEDULE` | Weekly Schedule Summary | Filters by `semester_id`, optional `week_no`, `department_id`, session breakdown |
 | 7 | `RPT_SCHEDULE_CONFLICTS` | Conflict Register | Lists `DEFINITE_CONFLICT` and `POTENTIAL_CONFLICT` rows (`D02`/`D07`) without mutating TKB source |
-| 8 | `RPT_IDENTITY_RECONCILIATION` | Unresolved Identity Audit | Surfaces `UNRESOLVED_IDENTITY` groups (`lecturerId = null`) & reconciliation history (`Stage 6B`) |
-| 9 | `RPT_IMPORT_AUDIT` | Workbook Import Provenance | Lists `ImportBatch` source files, SHA-256 checksums, status, inserted/updated/skipped counts |
-| 10 | `RPT_PUBLISHED_SURVEYS` | Anonymous Survey Summary | Enforces `DISABLED_PENDING_D09` / `WITHHELD_SMALL_SAMPLE` below `minResponsesToPublish` and `ranking_disabled` (`D09`) |
-| 11 | `RPT_EVALUATION_PROGRESS` | Evaluation Cycle Progress | Excludes `TECH_ADMIN` (HR privacy wall); respects `DRAFT_PENDING_D10` unless policy scoring is approved (`D10`) |
+| 8 | `RPT_TKB_RECONCILIATION` | Import Reconciliation & TKB-K20 Diff | Lists `ImportBatch` source files (filtered by `checkBatchDepartmentAuthorization`), SHA-256 checksums, status, inserted/updated/skipped counts, and TKB vs K20 diffs |
+| 9 | `RPT_PUBLISHED_SURVEYS` | Anonymous Survey Summary | Enforces `DISABLED_PENDING_D09` / `WITHHELD_SMALL_SAMPLE` below `minResponsesToPublish`, `ranking_disabled`, and strict self-scope (`403 FORBIDDEN_SCOPE`) (`D09`) |
+| 10 | `RPT_EVALUATION_PROGRESS` | Evaluation Cycle Progress | Excludes `TECH_ADMIN` (HR privacy wall); respects `DRAFT_PENDING_D10` unless policy scoring is approved; blocks cross-lecturer IDOR for `LECTURER` (`D10`) |
+| 11 | `RPT_DATA_QUALITY` | Data Quality & Identity Reconciliation | Surfaces `UNRESOLVED_IDENTITY` groups (`lecturerId = null`), reconciliation action history (`Stage 6B`), and reporting exclusion indicators |
 | 12 | `RPT_EXECUTIVE_SUMMARY` | Executive Snapshot | Combines scope KPIs alongside explicit caveats on blocked institutional policies (`D04`, `D05`, `D09`, `D10`) |
 
 ---

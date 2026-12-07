@@ -734,7 +734,7 @@ export async function listCoordinationRequests(params: {
       ...(deptIds !== null
         ? {
             OR: [
-              { assignmentId: null },
+              { assignmentId: null, actorId: params.auth.user.id },
               { assignment: { departmentId: { in: deptIds } } },
               { assignment: { lecturer: { departmentId: { in: deptIds } } } },
             ],
