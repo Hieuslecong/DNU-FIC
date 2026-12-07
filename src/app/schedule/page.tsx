@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   CalendarDays,
   CheckCheck,
   CheckCircle2,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { CoordinationPanel, CoordinationAssignmentOption } from "@/components/CoordinationPanel";
 import { EmptyState, ErrorState, LoadingSkeleton, StatusChip } from "@/components/StateViews";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,6 +101,9 @@ export default function SchedulePage() {
   const [confirmPeriods, setConfirmPeriods] = useState<string>("");
   const [confirmNotes, setConfirmNotes] = useState<string>("");
   const [confirmFeedback, setConfirmFeedback] = useState<string | null>(null);
+  const [showCoordination, setShowCoordination] = useState<boolean>(false);
+  const [coordInitAssignmentId, setCoordInitAssignmentId] = useState<string>("");
+  const [coordInitDate, setCoordInitDate] = useState<string>("");
   const qc = useQueryClient();
 
   const canManageConfirm =
@@ -131,6 +136,26 @@ export default function SchedulePage() {
   });
 
   const weeks = useMemo(() => query.data?.weeks ?? [], [query.data?.weeks]);
+  const assignmentOptions = useMemo<CoordinationAssignmentOption[]>(() => {
+    const map = new Map<string, CoordinationAssignmentOption>();
+    for (const r of query.data?.resources ?? []) {
+      for (const s of r.sessions) {
+        if (!map.has(s.assignmentId)) {
+          map.set(s.assignmentId, {
+            id: s.assignmentId,
+            course_code: s.courseCode,
+            course_name: s.courseName,
+            section_code: s.sectionCode,
+            room_code: s.roomCode,
+            day_of_week: s.dayOfWeek,
+            session_of_day: s.sessionOfDay,
+            lecturer_name: s.lecturerNameRaw,
+          });
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [query.data?.resources]);
   const activeWeekNo = query.data?.selected_week?.week_no ?? selectedWeekNo;
   const activeWeekIndex = weeks.findIndex((w) => w.week_no === activeWeekNo);
 
@@ -222,24 +247,42 @@ export default function SchedulePage() {
           </p>
         </div>
 
-        {/* Mode Switcher */}
-        <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-white p-1">
-          {[
-            { id: "lecturer" as const, label: "Giảng viên" },
-            { id: "room" as const, label: "Phòng học" },
-            { id: "class" as const, label: "Lớp" },
-          ].map((m) => (
-            <button
-              key={m.id}
+        {/* Mode Switcher & Internal Coordination */}
+        <div className="flex flex-wrap items-center gap-2">
+          {canManageConfirm && query.data?.semester ? (
+            <Button
               type="button"
-              onClick={() => setGroupBy(m.id)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                groupBy === m.id ? "bg-[#12365A] text-white" : "text-[#59697D] hover:text-[#15243A]"
-              }`}
+              variant={showCoordination ? "default" : "outline"}
+              size="sm"
+              onClick={() => setShowCoordination((prev) => !prev)}
+              className={
+                showCoordination
+                  ? "bg-[#FF6900] text-white hover:bg-[#e55e00]"
+                  : "border-[#12365A] text-[#12365A]"
+              }
             >
-              {m.label}
-            </button>
-          ))}
+              <ArrowLeftRight className="mr-1.5 h-3.5 w-3.5" />
+              Điều phối nội bộ
+            </Button>
+          ) : null}
+          <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-white p-1">
+            {[
+              { id: "lecturer" as const, label: "Giảng viên" },
+              { id: "room" as const, label: "Phòng học" },
+              { id: "class" as const, label: "Lớp" },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setGroupBy(m.id)}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                  groupBy === m.id ? "bg-[#12365A] text-white" : "text-[#59697D] hover:text-[#15243A]"
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -370,6 +413,17 @@ export default function SchedulePage() {
             ))}
           </ul>
         </div>
+      ) : null}
+
+      {/* Internal Coordination Drawer Section */}
+      {showCoordination && query.data?.semester ? (
+        <CoordinationPanel
+          key={`${coordInitAssignmentId}-${coordInitDate}`}
+          semesterId={query.data.semester.id}
+          assignments={assignmentOptions}
+          initialAssignmentId={coordInitAssignmentId}
+          initialOriginalDate={coordInitDate}
+        />
       ) : null}
 
       {/* Grid Resource Planner (CSS sticky semantic table) */}
@@ -613,6 +667,23 @@ export default function SchedulePage() {
                         className="text-xs text-[#59697D]"
                       >
                         Hủy buổi
+                      </Button>
+                    ) : null}
+                    {canManageConfirm ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setCoordInitAssignmentId(activeSession.assignmentId);
+                          setCoordInitDate(activeSession.date);
+                          setShowCoordination(true);
+                          setActiveSession(null);
+                        }}
+                        className="border-[#12365A] text-xs text-[#12365A]"
+                      >
+                        <ArrowLeftRight className="mr-1 h-3.5 w-3.5" />
+                        Điều phối lịch
                       </Button>
                     ) : null}
                   </div>

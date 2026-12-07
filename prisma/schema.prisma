@@ -84,6 +84,8 @@ model Semester {
   surveyCampaigns       SurveyCampaign[]
   surveyResponses       SurveyResponse[]
   surveyAggregates      SurveyAggregate[]
+  identityReconciliations IdentityReconciliationAction[]
+  coordinationRequests    ScheduleCoordinationRequest[]
 
   @@unique([academicYearId, code], map: "uq_semesters_year_code")
   @@map("semesters")
@@ -139,6 +141,8 @@ model Lecturer {
   surveyCampaigns       SurveyCampaign[]
   surveyResponses       SurveyResponse[]
   surveyAggregates      SurveyAggregate[]
+  reconciliationTargets IdentityReconciliationAction[] @relation("ReconcileTargetLecturer")
+  reconciliationPrevs   IdentityReconciliationAction[] @relation("ReconcilePrevLecturer")
 
   @@index([searchName], map: "ix_lecturers_search_name")
   @@index([departmentId], map: "ix_lecturers_department_id")
@@ -221,6 +225,10 @@ model User {
   createdSurveyForms       SurveyFormVersion[]         @relation("SurveyFormCreator")
   approvedSurveyForms      SurveyFormVersion[]         @relation("SurveyFormApprover")
   createdSurveyCampaigns   SurveyCampaign[]            @relation("SurveyCampaignCreator")
+  reconciliationActors     IdentityReconciliationAction[] @relation("ReconcileActor")
+  reconciliationUndos      IdentityReconciliationAction[] @relation("ReconcileUndoner")
+  coordinationActors       ScheduleCoordinationRequest[]  @relation("CoordinationActor")
+  coordinationApprovers    ScheduleCoordinationRequest[]  @relation("CoordinationApprover")
 
   @@map("users")
 }
@@ -402,6 +410,7 @@ model TeachingAssignment {
   isManuallyEdited  Boolean   @default(false) @map("is_manually_edited")
   status            String    @default("ACTIVE") @db.VarChar(32)
   metadataJson      Json      @default("{}") @map("metadata_json")
+  version           Int       @default(1)
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -413,6 +422,7 @@ model TeachingAssignment {
   importBatch           ImportBatch?           @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
   scheduleExceptions    ScheduleException[]
   teachingConfirmations TeachingConfirmation[]
+  coordinationRequests  ScheduleCoordinationRequest[]
 
   @@unique([semesterId, businessKey], map: "uq_teaching_assignments_sem_bkey")
   @@index([semesterId, lecturerId], map: "ix_ta_semester_lecturer")
@@ -885,4 +895,66 @@ model SurveyAggregate {
 
   @@index([semesterId, lecturerId], map: "ix_survey_aggregates_sem_lec")
   @@map("survey_aggregates")
+}
+
+// ============================================================================
+// STAGE 6B & 6C: IDENTITY RECONCILIATION & RESOURCE COORDINATION
+// ============================================================================
+
+model IdentityReconciliationAction {
+  id                      String    @id @default(uuid()) @db.Uuid
+  semesterId              String    @map("semester_id") @db.Uuid
+  action                  String    @db.VarChar(32) // LINK_EXISTING | CREATE_PROVISIONAL | MARK_UNRESOLVED | REJECT_CANDIDATE | APPROVE | UNDO_LINK
+  rawLecturerCode         String?   @map("raw_lecturer_code") @db.VarChar(64)
+  rawLecturerName         String?   @map("raw_lecturer_name") @db.VarChar(200)
+  normalizedName          String    @map("normalized_name") @db.VarChar(200)
+  targetLecturerId        String?   @map("target_lecturer_id") @db.Uuid
+  previousLecturerId      String?   @map("previous_lecturer_id") @db.Uuid
+  affectedAssignmentIdsJson Json    @default("[]") @map("affected_assignment_ids_json")
+  affectedCount           Int       @default(0) @map("affected_count")
+  status                  String    @default("APPLIED") @db.VarChar(32) // APPLIED | REJECTED | UNDONE
+  reason                  String    @db.Text
+  actorId                 String?   @map("actor_id") @db.Uuid
+  undoneById              String?   @map("undone_by_id") @db.Uuid
+  undoneAt                DateTime? @map("undone_at") @db.Timestamptz(6)
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  semester         Semester  @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  targetLecturer   Lecturer? @relation("ReconcileTargetLecturer", fields: [targetLecturerId], references: [id], onDelete: SetNull)
+  previousLecturer Lecturer? @relation("ReconcilePrevLecturer", fields: [previousLecturerId], references: [id], onDelete: SetNull)
+  actor            User?     @relation("ReconcileActor", fields: [actorId], references: [id], onDelete: SetNull)
+  undoneBy         User?     @relation("ReconcileUndoner", fields: [undoneById], references: [id], onDelete: SetNull)
+
+  @@index([semesterId, normalizedName], map: "ix_id_reconcile_sem_name")
+  @@index([semesterId, status], map: "ix_id_reconcile_sem_status")
+  @@map("identity_reconciliation_actions")
+}
+
+model ScheduleCoordinationRequest {
+  id                  String   @id @default(uuid()) @db.Uuid
+  semesterId          String   @map("semester_id") @db.Uuid
+  assignmentId        String?  @map("assignment_id") @db.Uuid
+  actionType          String   @map("action_type") @db.VarChar(48) // ADD_ASSIGNMENT | CHANGE_LECTURER | RESCHEDULE | CANCEL_SESSION | MAKEUP_SESSION | CHANGE_ROOM
+  status              String   @default("APPLIED_INTERNAL") @db.VarChar(32) // PROPOSED | APPLIED_INTERNAL | REJECTED
+  syncStatus          String   @default("INTERNAL_ONLY_UNSYNCED") @map("sync_status") @db.VarChar(48)
+  beforeJson          Json?    @map("before_json")
+  afterJson           Json     @default("{}") @map("after_json")
+  conflictSummaryJson Json     @default("{}") @map("conflict_summary_json")
+  workloadDeltaJson   Json     @default("{}") @map("workload_delta_json")
+  reason              String   @db.Text
+  sourceRef           String?  @map("source_ref") @db.VarChar(255)
+  expectedVersion     Int?     @map("expected_version")
+  actorId             String?  @map("actor_id") @db.Uuid
+  approvedById        String?  @map("approved_by_id") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  semester   Semester            @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  assignment TeachingAssignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  actor      User?               @relation("CoordinationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  approvedBy User?               @relation("CoordinationApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([semesterId, createdAt], map: "ix_coord_req_sem_time")
+  @@index([assignmentId], map: "ix_coord_req_assignment")
+  @@map("schedule_coordination_requests")
 }

@@ -9,7 +9,7 @@ const VIEWPORTS = [
   { name: "390x844", width: 390, height: 844 },
 ];
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), "docs/evidence/stage-05");
+const SCREENSHOT_DIR = path.resolve(process.cwd(), "docs/evidence/stage-06");
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headless)", () => {
@@ -172,7 +172,30 @@ test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headles
         fullPage: false,
       });
 
-      // 7. Weekly Resource Planner (/schedule)
+      await page.getByRole("button", { name: "Chất lượng dữ liệu" }).click();
+      await expect(page.getByText(/Nguyên tắc tách biệt chỉ số/i)).toBeVisible();
+      await page.waitForTimeout(300);
+      const dqOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(dqOverflow, `Horizontal overflow on Data Quality at ${vp.name}`).toBe(false);
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `${vp.name}-06b-data-quality.png`),
+        fullPage: false,
+      });
+
+      await page.getByRole("button", { name: "Nhật ký Audit" }).click();
+      await page.waitForTimeout(300);
+      const auditOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(auditOverflow, `Horizontal overflow on Audit Viewer at ${vp.name}`).toBe(false);
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `${vp.name}-06c-audit-viewer.png`),
+        fullPage: false,
+      });
+
+      // 7. Weekly Resource Planner (/schedule) + Internal Coordination Panel
       await page.goto("/schedule", { waitUntil: "networkidle" });
       await expect(page.getByRole("heading", { name: /Lịch & Điều phối Tuần/i })).toBeVisible();
       await page.waitForTimeout(400);
@@ -184,6 +207,21 @@ test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headles
         path: path.join(SCREENSHOT_DIR, `${vp.name}-07-weekly-schedule.png`),
         fullPage: false,
       });
+
+      const coordToggle = page.getByRole("button", { name: /Điều phối nội bộ/i });
+      if (await coordToggle.isVisible().catch(() => false)) {
+        await coordToggle.click();
+        await expect(page.getByText(/Điều phối nguồn lực nội bộ/i)).toBeVisible();
+        await page.waitForTimeout(300);
+        const coordOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+        );
+        expect(coordOverflow, `Horizontal overflow on Schedule Coordination at ${vp.name}`).toBe(false);
+        await page.screenshot({
+          path: path.join(SCREENSHOT_DIR, `${vp.name}-07b-schedule-coordination.png`),
+          fullPage: false,
+        });
+      }
 
       // 8. Executive Workload & Classification Page (/workload)
       await page.goto("/workload", { waitUntil: "networkidle" });
@@ -232,6 +270,20 @@ test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headles
       expect(qual3Overflow, `Horizontal overflow on /quality Tab 3 at ${vp.name}`).toBe(false);
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, `${vp.name}-10c-quality-evaluations.png`),
+        fullPage: false,
+      });
+
+      // 10. Unified Reporting Center (/reports)
+      await page.goto("/reports", { waitUntil: "networkidle" });
+      await expect(page.getByRole("heading", { name: /Trung tâm Báo cáo Thống nhất/i })).toBeVisible();
+      await expect(page.getByRole("button", { name: /Xuất Excel/i })).toBeVisible();
+      await page.waitForTimeout(500);
+      const repOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(repOverflow, `Horizontal overflow on Reports Center at ${vp.name}`).toBe(false);
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `${vp.name}-11-reports-center.png`),
         fullPage: false,
       });
 

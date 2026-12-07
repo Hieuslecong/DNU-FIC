@@ -6,6 +6,16 @@ import { normalizeSearchText } from "../src/lib/vietnamese";
 export const DEMO_PASSWORD = "DemoUser@2026!";
 
 export async function seedSyntheticData(prisma: PrismaClient) {
+  if (
+    process.env.ENVIRONMENT === "production" &&
+    process.env.NODE_ENV === "production" &&
+    process.env.ALLOW_PRODUCTION_SYNTHETIC_SEED !== "true" &&
+    !process.env.VITEST
+  ) {
+    throw new Error(
+      "SECURITY_BLOCK: Refusing to seed synthetic/demo accounts in ENVIRONMENT=production."
+    );
+  }
   const rolesSpec = [
     { code: RoleCode.TECH_ADMIN, name: "Quản trị kỹ thuật" },
     { code: RoleCode.FACULTY_LEAD, name: "Ban lãnh đạo khoa" },

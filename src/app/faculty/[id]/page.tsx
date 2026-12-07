@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { CoordinationPanel } from "@/components/CoordinationPanel";
 import {
   EmptyState,
   ErrorState,
@@ -627,6 +628,23 @@ function Faculty360Content() {
               </table>
             </div>
           )}
+
+          {data.semester_id ? (
+            <CoordinationPanel
+              semesterId={data.semester_id}
+              lecturerId={data.id}
+              assignments={data.assignments.map((a) => ({
+                id: a.id,
+                course_code: a.course_code,
+                course_name: a.course_name,
+                section_code: a.section_code,
+                room_code: a.room_code,
+                day_of_week: a.day_of_week,
+                session_of_day: a.session_of_day,
+                lecturer_name: data.full_name,
+              }))}
+            />
+          ) : null}
         </div>
       ) : null}
 
