@@ -26,6 +26,16 @@ const TONE_CLASSES: Record<string, string> = {
   PENDING_CONFIRMATION: "bg-slate-100 text-[#59697D] border-slate-300",
   DISPUTED: "bg-red-50 text-[#B91C1C] border-red-200",
   CANCELLED: "bg-slate-100 text-[#59697D] border-slate-300",
+  OPEN: "bg-blue-50 text-[#1D4ED8] border-blue-200",
+  UNDER_REVIEW: "bg-indigo-50 text-indigo-700 border-indigo-200",
+  FINALIZED: "bg-emerald-50 text-[#166534] border-emerald-200",
+  SUBMITTED: "bg-blue-50 text-[#1D4ED8] border-blue-200",
+  REVISION_REQUESTED: "bg-amber-50 text-[#92400E] border-amber-200",
+  REJECTED: "bg-red-50 text-[#B91C1C] border-red-200",
+  CLOSED: "bg-slate-100 text-[#59697D] border-slate-300",
+  PUBLISHED: "bg-emerald-50 text-[#166534] border-emerald-200",
+  WITHHELD_SMALL_SAMPLE: "bg-amber-50 text-[#92400E] border-amber-200",
+  CRITERIA_CONFIGURED_PENDING_SCORING: "bg-blue-50 text-[#1D4ED8] border-blue-200",
 };
 
 const LABELS: Record<string, string> = {
@@ -50,6 +60,16 @@ const LABELS: Record<string, string> = {
   PENDING_CONFIRMATION: "Chờ xác nhận",
   DISPUTED: "Đang tranh chấp",
   CANCELLED: "Đã hủy",
+  OPEN: "Đang mở",
+  UNDER_REVIEW: "Đang xem xét",
+  FINALIZED: "Đã hoàn thành",
+  SUBMITTED: "Chờ nhận xét / duyệt",
+  REVISION_REQUESTED: "Cần bổ sung",
+  REJECTED: "Từ chối",
+  CLOSED: "Đã đóng",
+  PUBLISHED: "Đủ mẫu công bố",
+  WITHHELD_SMALL_SAMPLE: "Ẩn do thiếu mẫu",
+  CRITERIA_CONFIGURED_PENDING_SCORING: "Đã cấu hình tiêu chí",
 };
 
 const EXPLICIT_TONES: Record<"success" | "warning" | "danger" | "info" | "neutral", string> = {

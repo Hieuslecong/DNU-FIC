@@ -9,7 +9,7 @@ const VIEWPORTS = [
   { name: "390x844", width: 390, height: 844 },
 ];
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), "docs/evidence/stage-04");
+const SCREENSHOT_DIR = path.resolve(process.cwd(), "docs/evidence/stage-05");
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headless)", () => {
@@ -126,6 +126,28 @@ test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headles
         fullPage: false,
       });
 
+      await page.getByRole("button", { name: "4. Khảo sát" }).click();
+      await page.waitForTimeout(300);
+      const tab4Overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(tab4Overflow, `Horizontal overflow on Faculty 360 Tab 4 at ${vp.name}`).toBe(false);
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `${vp.name}-05c-faculty-360-survey.png`),
+        fullPage: false,
+      });
+
+      await page.getByRole("button", { name: "5. Đánh giá & Nhận xét" }).click();
+      await page.waitForTimeout(300);
+      const tab5Overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(tab5Overflow, `Horizontal overflow on Faculty 360 Tab 5 at ${vp.name}`).toBe(false);
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `${vp.name}-05d-faculty-360-evaluation.png`),
+        fullPage: false,
+      });
+
       // 6. Settings -> Quy định giờ giảng & Import Wizard
       await page.goto("/settings", { waitUntil: "networkidle" });
       await page.getByRole("button", { name: "Quy định giờ giảng" }).click();
@@ -173,6 +195,43 @@ test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headles
       expect(workOverflow, `Horizontal overflow on Workload page at ${vp.name}`).toBe(false);
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, `${vp.name}-08-workload.png`),
+        fullPage: false,
+      });
+
+      // 9. Quality & Survey Management (/quality — 3 Tabs)
+      await page.goto("/quality", { waitUntil: "networkidle" });
+      await expect(page.getByRole("heading", { name: /Khảo sát & Đánh giá Giảng viên/i })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Phân bố trạng thái hồ sơ đánh giá" })).toBeVisible();
+      await page.waitForTimeout(400);
+      const qual1Overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(qual1Overflow, `Horizontal overflow on /quality Tab 1 at ${vp.name}`).toBe(false);
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `${vp.name}-10-quality-overview.png`),
+        fullPage: false,
+      });
+
+      await page.getByRole("button", { name: "2. Khảo sát" }).click();
+      await page.waitForTimeout(400);
+      const qual2Overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(qual2Overflow, `Horizontal overflow on /quality Tab 2 at ${vp.name}`).toBe(false);
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `${vp.name}-10b-quality-surveys.png`),
+        fullPage: false,
+      });
+
+      await page.getByRole("button", { name: "3. Đánh giá" }).click();
+      await expect(page.getByRole("button", { name: "Tất cả" })).toBeVisible();
+      await page.waitForTimeout(400);
+      const qual3Overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(qual3Overflow, `Horizontal overflow on /quality Tab 3 at ${vp.name}`).toBe(false);
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `${vp.name}-10c-quality-evaluations.png`),
         fullPage: false,
       });
 

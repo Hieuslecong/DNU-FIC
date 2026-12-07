@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { loadSemesterScheduleBundle } from "@/services/schedule/semester-data";
 import { buildScheduleEventKey } from "@/services/workload/workload-calculator";
 import { computeSemesterWorkloadReport } from "@/services/workload/workload-service";
+import { hasHrQualityReadPrivilege, sanitizePlainText } from "@/services/quality/security-sanitizer";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -105,6 +106,30 @@ export async function GET(
       })
     : null;
   const workloadRow = workloadReport?.items?.find((item) => item.lecturer_id === lec.id) ?? null;
+
+  // Stage 5: Quality summary (Survey Aggregates + Evaluation status; TECH_ADMIN blocked from HR commentary)
+  const canReadQuality = hasHrQualityReadPrivilege(auth);
+  const [surveyAggregates, latestAssessment] =
+    bundle.semester && canReadQuality
+      ? await Promise.all([
+          prisma.surveyAggregate.findMany({
+            where: { semesterId: bundle.semester.id, lecturerId: lec.id },
+            include: { campaign: { include: { courseSection: { include: { course: true } } } } },
+          }),
+          prisma.lecturerSelfAssessment.findFirst({
+            where: { semesterId: bundle.semester.id, lecturerId: lec.id },
+            include: {
+              cycle: { select: { id: true, name: true, status: true } },
+              reviews: {
+                include: { reviewer: { select: { fullName: true } } },
+                orderBy: { createdAt: "desc" },
+              },
+              improvementPlans: { orderBy: { updatedAt: "desc" }, take: 1 },
+            },
+            orderBy: { updatedAt: "desc" },
+          }),
+        ])
+      : [[], null];
   const todaySessions = lecSessions.filter((s) => s.date === bundle.todayIct);
   const weekSessions = lecSessions.filter(
     (s) => (selectedWeekNo !== null ? s.weekNo === selectedWeekNo : true)
@@ -235,8 +260,48 @@ export async function GET(
     })),
     weekly_breakdown: Array.from(weeklyBreakdownMap.values()),
     conflicts: lecConflicts,
-    survey_state: "DISABLED_PENDING_D09",
-    evaluation_state: "DRAFT_PENDING_D10",
+    survey_state:
+      surveyAggregates.length === 0
+        ? "DISABLED_PENDING_D09"
+        : surveyAggregates.some((a) => a.publishState === "PUBLISHED")
+          ? "PUBLISHED"
+          : "WITHHELD_SMALL_SAMPLE",
+    survey_results: surveyAggregates.map((a) => ({
+      campaign_id: a.campaignId,
+      campaign_name: a.campaign.name,
+      course_code: a.campaign.courseSection.course.code,
+      section_code: a.campaign.courseSection.code,
+      valid_response_count: a.validResponseCount,
+      eligible_count: a.eligibleCount,
+      publish_state: a.publishState,
+      summary: a.publishState === "PUBLISHED" ? a.summaryJson : null,
+    })),
+    evaluation_state: latestAssessment?.status ?? "DRAFT_PENDING_D10",
+    evaluation_summary: latestAssessment
+      ? {
+          id: latestAssessment.id,
+          cycle_name: latestAssessment.cycle.name,
+          status: latestAssessment.status,
+          rating_status: latestAssessment.ratingStatus,
+          computed_rating_label: latestAssessment.computedRatingLabel,
+          teaching_summary: latestAssessment.teachingSummary,
+          achievements: latestAssessment.achievements,
+          reviews: latestAssessment.reviews.map((rev) => ({
+            id: rev.id,
+            reviewer_name: rev.reviewer.fullName,
+            reviewer_role: rev.reviewerRole,
+            recommendation: rev.recommendation,
+            content: sanitizePlainText(rev.content),
+            created_at: rev.createdAt.toISOString(),
+          })),
+          improvement_plan: latestAssessment.improvementPlans[0]
+            ? {
+                goals: latestAssessment.improvementPlans[0].goals,
+                actions: latestAssessment.improvementPlans[0].actions,
+              }
+            : null,
+        }
+      : null,
     is_synthetic: lec.isSynthetic,
     version: lec.version,
     as_of: bundle.asOf,

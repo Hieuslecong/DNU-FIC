@@ -17,9 +17,11 @@ model Department {
   units       AcademicUnit[]
   lecturers   Lecturer[]
   userScopes  UserScope[]
-  courses     Course[]
-  classes     AcademicClass[]
-  assignments TeachingAssignment[]
+  courses           Course[]
+  classes           AcademicClass[]
+  assignments       TeachingAssignment[]
+  evaluationCycles  EvaluationCycle[]
+  surveyCampaigns   SurveyCampaign[]
 
   @@map("departments")
 }
@@ -32,9 +34,10 @@ model AcademicUnit {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  department Department  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  lecturers  Lecturer[]
-  userScopes UserScope[]
+  department       Department                @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  lecturers        Lecturer[]
+  userScopes       UserScope[]
+  evaluationCycles EvaluationCycle[]
 
   @@unique([departmentId, code], map: "uq_academic_units_dept_code")
   @@map("academic_units")
@@ -47,8 +50,9 @@ model AcademicYear {
   endDate   DateTime @map("end_date") @db.Date
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  semesters      Semester[]
-  policyVersions PolicyVersion[]
+  semesters        Semester[]
+  policyVersions   PolicyVersion[]
+  evaluationCycles EvaluationCycle[]
 
   @@map("academic_years")
 }
@@ -74,6 +78,12 @@ model Semester {
   importBatches         ImportBatch[]
   scheduleExceptions    ScheduleException[]
   teachingConfirmations TeachingConfirmation[]
+  evaluationCycles      EvaluationCycle[]
+  selfAssessments       LecturerSelfAssessment[]
+  improvementPlans      ImprovementPlan[]
+  surveyCampaigns       SurveyCampaign[]
+  surveyResponses       SurveyResponse[]
+  surveyAggregates      SurveyAggregate[]
 
   @@unique([academicYearId, code], map: "uq_semesters_year_code")
   @@map("semesters")
@@ -125,6 +135,10 @@ model Lecturer {
   users                 User[]
   assignments           TeachingAssignment[]
   teachingConfirmations TeachingConfirmation[]
+  selfAssessments       LecturerSelfAssessment[]
+  surveyCampaigns       SurveyCampaign[]
+  surveyResponses       SurveyResponse[]
+  surveyAggregates      SurveyAggregate[]
 
   @@index([searchName], map: "ix_lecturers_search_name")
   @@index([departmentId], map: "ix_lecturers_department_id")
@@ -196,6 +210,17 @@ model User {
   scheduleExceptions    ScheduleException[]
   teachingConfirmations TeachingConfirmation[]    @relation("ConfirmationActor")
   auditLogs             AuditLog[]                @relation("AuditActor")
+  createdCriteriaVersions  EvaluationCriteriaVersion[] @relation("CriteriaCreator")
+  approvedCriteriaVersions EvaluationCriteriaVersion[] @relation("CriteriaApprover")
+  createdEvaluationCycles  EvaluationCycle[]           @relation("CycleCreator")
+  finalizedAssessments     LecturerSelfAssessment[]    @relation("AssessmentFinalizer")
+  evaluationReviews        EvaluationReview[]          @relation("EvaluationReviewer")
+  evaluationApprovalEvents EvaluationApprovalEvent[]   @relation("EvaluationApprovalActor")
+  evaluationEvidences      EvaluationEvidence[]        @relation("EvidenceUploader")
+  improvementPlans         ImprovementPlan[]           @relation("ImprovementPlanCreator")
+  createdSurveyForms       SurveyFormVersion[]         @relation("SurveyFormCreator")
+  approvedSurveyForms      SurveyFormVersion[]         @relation("SurveyFormApprover")
+  createdSurveyCampaigns   SurveyCampaign[]            @relation("SurveyCampaignCreator")
 
   @@map("users")
 }
@@ -327,10 +352,12 @@ model CourseSection {
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  semester      Semester             @relation(fields: [semesterId], references: [id], onDelete: Cascade)
-  course        Course               @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  academicClass AcademicClass?       @relation(fields: [academicClassId], references: [id], onDelete: SetNull)
-  assignments   TeachingAssignment[]
+  semester        Semester             @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  course          Course               @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  academicClass   AcademicClass?       @relation(fields: [academicClassId], references: [id], onDelete: SetNull)
+  assignments     TeachingAssignment[]
+  surveyCampaigns SurveyCampaign[]
+  surveyResponses SurveyResponse[]
 
   @@unique([semesterId, code], map: "uq_course_sections_sem_code")
   @@map("course_sections")
@@ -529,4 +556,333 @@ model TeachingConfirmation {
   @@index([semesterId, lecturerId], map: "ix_tc_sem_lecturer")
   @@index([semesterId, sessionDate], map: "ix_tc_sem_date")
   @@map("teaching_confirmations")
+}
+
+// ============================================================================
+// STAGE 5A: EVALUATION WORKFLOW & LEADERSHIP REVIEW
+// ============================================================================
+
+model EvaluationCriteriaVersion {
+  id             String    @id @default(uuid()) @db.Uuid
+  name           String    @db.VarChar(200)
+  versionNo      Int       @default(1) @map("version_no")
+  status         String    @default("DRAFT") @db.VarChar(32) // DRAFT | APPROVED | ARCHIVED
+  isOfficial     Boolean   @default(false) @map("is_official")
+  isSynthetic    Boolean   @default(false) @map("is_synthetic")
+  configJson     Json      @default("{}") @map("config_json")
+  sourceDocument String?   @map("source_document") @db.VarChar(255)
+  effectiveFrom  DateTime? @map("effective_from") @db.Date
+  effectiveTo    DateTime? @map("effective_to") @db.Date
+  createdById    String?   @map("created_by_id") @db.Uuid
+  approvedById   String?   @map("approved_by_id") @db.Uuid
+  approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  creator          User?             @relation("CriteriaCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  approver         User?             @relation("CriteriaApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  evaluationCycles EvaluationCycle[]
+
+  @@map("evaluation_criteria_versions")
+}
+
+model EvaluationCycle {
+  id                String    @id @default(uuid()) @db.Uuid
+  academicYearId    String    @map("academic_year_id") @db.Uuid
+  semesterId        String    @map("semester_id") @db.Uuid
+  departmentId      String?   @map("department_id") @db.Uuid
+  unitId            String?   @map("unit_id") @db.Uuid
+  criteriaVersionId String?   @map("criteria_version_id") @db.Uuid
+  name              String    @db.VarChar(200)
+  targetCategory    String    @default("ALL") @map("target_category") @db.VarChar(48)
+  status            String    @default("DRAFT") @db.VarChar(32) // DRAFT | OPEN | UNDER_REVIEW | FINALIZED | ARCHIVED
+  startDate         DateTime  @map("start_date") @db.Date
+  endDate           DateTime  @map("end_date") @db.Date
+  reviewerRolesJson Json      @default("[\"DEPT_HEAD\",\"FACULTY_LEAD\"]") @map("reviewer_roles_json")
+  approverRolesJson Json      @default("[\"FACULTY_LEAD\"]") @map("approver_roles_json")
+  retentionDays     Int       @default(1825) @map("retention_days")
+  createdById       String?   @map("created_by_id") @db.Uuid
+  isSynthetic       Boolean   @default(false) @map("is_synthetic")
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  academicYear    AcademicYear               @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  semester        Semester                   @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  department      Department?                @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  unit            AcademicUnit?              @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  criteriaVersion EvaluationCriteriaVersion? @relation(fields: [criteriaVersionId], references: [id], onDelete: SetNull)
+  creator         User?                      @relation("CycleCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  selfAssessments LecturerSelfAssessment[]
+
+  @@index([semesterId, status], map: "ix_eval_cycles_sem_status")
+  @@map("evaluation_cycles")
+}
+
+model LecturerSelfAssessment {
+  id                   String    @id @default(uuid()) @db.Uuid
+  cycleId              String    @map("cycle_id") @db.Uuid
+  semesterId           String    @map("semester_id") @db.Uuid
+  lecturerId           String    @map("lecturer_id") @db.Uuid
+  status               String    @default("DRAFT") @db.VarChar(32) // DRAFT | SUBMITTED | REVISION_REQUESTED | UNDER_REVIEW | APPROVED | REJECTED | FINALIZED
+  teachingSummary      String    @default("") @map("teaching_summary") @db.Text
+  researchActivities   String    @default("") @map("research_activities") @db.Text
+  studentSupervision   String    @default("") @map("student_supervision") @db.Text
+  curriculumDevelopment String   @default("") @map("curriculum_development") @db.Text
+  assignedTasks        String    @default("") @map("assigned_tasks") @db.Text
+  achievements         String    @default("") @map("achievements") @db.Text
+  limitations          String    @default("") @map("limitations") @db.Text
+  improvementProposals String    @default("") @map("improvement_proposals") @db.Text
+  ratingStatus         String    @default("POLICY_NOT_CONFIGURED") @map("rating_status") @db.VarChar(48)
+  computedRatingLabel  String?   @map("computed_rating_label") @db.VarChar(120)
+  submittedAt          DateTime? @map("submitted_at") @db.Timestamptz(6)
+  finalizedAt          DateTime? @map("finalized_at") @db.Timestamptz(6)
+  finalizedById        String?   @map("finalized_by_id") @db.Uuid
+  isSynthetic          Boolean   @default(false) @map("is_synthetic")
+  version              Int       @default(1)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  cycle            EvaluationCycle           @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  semester         Semester                  @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  lecturer         Lecturer                  @relation(fields: [lecturerId], references: [id], onDelete: Cascade)
+  finalizer        User?                     @relation("AssessmentFinalizer", fields: [finalizedById], references: [id], onDelete: SetNull)
+  reviews          EvaluationReview[]
+  approvalEvents   EvaluationApprovalEvent[]
+  evidences        EvaluationEvidence[]
+  improvementPlans ImprovementPlan[]
+
+  @@unique([cycleId, lecturerId], map: "uq_self_assessments_cycle_lec")
+  @@index([semesterId, lecturerId], map: "ix_lsa_sem_lec")
+  @@map("lecturer_self_assessments")
+}
+
+model EvaluationReview {
+  id               String   @id @default(uuid()) @db.Uuid
+  selfAssessmentId String   @map("self_assessment_id") @db.Uuid
+  reviewerId       String   @map("reviewer_id") @db.Uuid
+  reviewerRole     String   @map("reviewer_role") @db.VarChar(48)
+  content          String   @db.Text
+  recommendation   String   @default("COMMENT") @db.VarChar(32) // COMMENT | APPROVE | REQUEST_REVISION | REJECT
+  status           String   @default("DRAFT") @db.VarChar(32) // DRAFT | SUBMITTED
+  evidenceRef      String?  @map("evidence_ref") @db.VarChar(255)
+  version          Int      @default(1)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  selfAssessment LecturerSelfAssessment @relation(fields: [selfAssessmentId], references: [id], onDelete: Cascade)
+  reviewer       User                   @relation("EvaluationReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@index([selfAssessmentId], map: "ix_eval_reviews_assessment")
+  @@map("evaluation_reviews")
+}
+
+model EvaluationApprovalEvent {
+  id               String   @id @default(uuid()) @db.Uuid
+  selfAssessmentId String   @map("self_assessment_id") @db.Uuid
+  actorId          String   @map("actor_id") @db.Uuid
+  actorRole        String   @map("actor_role") @db.VarChar(48)
+  action           String   @db.VarChar(32) // SUBMIT | REQUEST_REVISION | APPROVE | REJECT | FINALIZE | REOPEN
+  fromStatus       String   @map("from_status") @db.VarChar(32)
+  toStatus         String   @map("to_status") @db.VarChar(32)
+  reason           String?  @db.Text
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  selfAssessment LecturerSelfAssessment @relation(fields: [selfAssessmentId], references: [id], onDelete: Cascade)
+  actor          User                   @relation("EvaluationApprovalActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([selfAssessmentId, createdAt], map: "ix_eval_approval_events")
+  @@map("evaluation_approval_events")
+}
+
+model EvaluationEvidence {
+  id               String   @id @default(uuid()) @db.Uuid
+  selfAssessmentId String   @map("self_assessment_id") @db.Uuid
+  uploadedById     String   @map("uploaded_by_id") @db.Uuid
+  title            String   @db.VarChar(200)
+  category         String   @default("TEACHING") @db.VarChar(48)
+  referenceUrl     String?  @map("reference_url") @db.VarChar(512)
+  fileName         String?  @map("file_name") @db.VarChar(255)
+  mimeType         String?  @map("mime_type") @db.VarChar(120)
+  fileSizeBytes    Int?     @map("file_size_bytes")
+  sha256           String?  @db.VarChar(64)
+  notes            String?  @db.Text
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  selfAssessment LecturerSelfAssessment @relation(fields: [selfAssessmentId], references: [id], onDelete: Cascade)
+  uploadedBy     User                   @relation("EvidenceUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([selfAssessmentId], map: "ix_eval_evidence_assessment")
+  @@map("evaluation_evidences")
+}
+
+model ImprovementPlan {
+  id               String   @id @default(uuid()) @db.Uuid
+  selfAssessmentId String   @map("self_assessment_id") @db.Uuid
+  targetSemesterId String?  @map("target_semester_id") @db.Uuid
+  goals            String   @db.Text
+  actions          String   @db.Text
+  supportNeeded    String?  @map("support_needed") @db.Text
+  createdById      String   @map("created_by_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  selfAssessment LecturerSelfAssessment @relation(fields: [selfAssessmentId], references: [id], onDelete: Cascade)
+  targetSemester Semester?              @relation(fields: [targetSemesterId], references: [id], onDelete: SetNull)
+  createdBy      User                   @relation("ImprovementPlanCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([selfAssessmentId], map: "ix_improvement_plans_assessment")
+  @@map("improvement_plans")
+}
+
+// ============================================================================
+// STAGE 5B: STUDENT SURVEY MANAGEMENT & ANONYMITY SEPARATION
+// ============================================================================
+
+model SurveyFormVersion {
+  id             String    @id @default(uuid()) @db.Uuid
+  name           String    @db.VarChar(200)
+  versionNo      Int       @default(1) @map("version_no")
+  status         String    @default("DRAFT") @db.VarChar(32) // DRAFT | APPROVED | ARCHIVED
+  isOfficial     Boolean   @default(false) @map("is_official")
+  isSynthetic    Boolean   @default(false) @map("is_synthetic")
+  sourceDocument String?   @map("source_document") @db.VarChar(255)
+  createdById    String?   @map("created_by_id") @db.Uuid
+  approvedById   String?   @map("approved_by_id") @db.Uuid
+  approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  creator   User?            @relation("SurveyFormCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  approver  User?            @relation("SurveyFormApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  questions SurveyQuestion[]
+  campaigns SurveyCampaign[]
+
+  @@map("survey_form_versions")
+}
+
+model SurveyQuestion {
+  id            String  @id @default(uuid()) @db.Uuid
+  formVersionId String  @map("form_version_id") @db.Uuid
+  code          String  @db.VarChar(48)
+  groupCode     String  @map("group_code") @db.VarChar(48) // EXPERTISE | METHODOLOGY | CLARITY | INTERACTION | ORGANIZATION | ASSESSMENT
+  prompt        String  @db.Text
+  questionType  String  @map("question_type") @db.VarChar(32) // LIKERT_5 | SINGLE_CHOICE | MULTIPLE_CHOICE | FREE_TEXT
+  optionsJson   Json    @default("[]") @map("options_json")
+  isRequired    Boolean @default(true) @map("is_required")
+  sortOrder     Int     @default(0) @map("sort_order")
+
+  formVersion SurveyFormVersion @relation(fields: [formVersionId], references: [id], onDelete: Cascade)
+  answers     SurveyAnswer[]
+
+  @@unique([formVersionId, code], map: "uq_survey_questions_form_code")
+  @@map("survey_questions")
+}
+
+model SurveyCampaign {
+  id                   String   @id @default(uuid()) @db.Uuid
+  semesterId           String   @map("semester_id") @db.Uuid
+  courseSectionId      String   @map("course_section_id") @db.Uuid
+  lecturerId           String   @map("lecturer_id") @db.Uuid
+  departmentId         String?  @map("department_id") @db.Uuid
+  formVersionId        String   @map("form_version_id") @db.Uuid
+  name                 String   @db.VarChar(200)
+  status               String   @default("DRAFT") @db.VarChar(32) // DRAFT | OPEN | CLOSED | ARCHIVED
+  minResponsesToPublish Int     @default(5) @map("min_responses_to_publish")
+  retentionDays        Int      @default(1825) @map("retention_days")
+  openAt               DateTime @map("open_at") @db.Timestamptz(6)
+  closeAt              DateTime @map("close_at") @db.Timestamptz(6)
+  createdById          String?  @map("created_by_id") @db.Uuid
+  isSynthetic          Boolean  @default(false) @map("is_synthetic")
+  version              Int      @default(1)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  semester      Semester                         @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  courseSection CourseSection                    @relation(fields: [courseSectionId], references: [id], onDelete: Restrict)
+  lecturer      Lecturer                         @relation(fields: [lecturerId], references: [id], onDelete: Cascade)
+  department    Department?                      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  formVersion   SurveyFormVersion                @relation(fields: [formVersionId], references: [id], onDelete: Restrict)
+  creator       User?                            @relation("SurveyCampaignCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  eligibilities SurveyParticipationEligibility[]
+  responses     SurveyResponse[]
+  aggregate     SurveyAggregate?
+
+  @@unique([semesterId, courseSectionId, lecturerId, formVersionId], map: "uq_survey_campaigns_target")
+  @@index([semesterId, lecturerId], map: "ix_survey_campaigns_sem_lec")
+  @@map("survey_campaigns")
+}
+
+// Intentionally has NO foreign key or link to SurveyResponse or SurveyAnswer
+model SurveyParticipationEligibility {
+  id              String    @id @default(uuid()) @db.Uuid
+  campaignId      String    @map("campaign_id") @db.Uuid
+  studentCodeHash String    @map("student_code_hash") @db.VarChar(64)
+  tokenHash       String    @unique @map("token_hash") @db.VarChar(64)
+  status          String    @default("ELIGIBLE") @db.VarChar(32) // ELIGIBLE | SUBMITTED | REVOKED
+  submittedAt     DateTime? @map("submitted_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  campaign SurveyCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, studentCodeHash], map: "uq_survey_eligibility_campaign_student")
+  @@index([campaignId, status], map: "ix_survey_eligibility_status")
+  @@map("survey_participation_eligibilities")
+}
+
+// Intentionally contains ZERO student identifiers, token hashes, IP addresses, or timestamps finer than date
+model SurveyResponse {
+  id              String   @id @default(uuid()) @db.Uuid
+  campaignId      String   @map("campaign_id") @db.Uuid
+  semesterId      String   @map("semester_id") @db.Uuid
+  courseSectionId String   @map("course_section_id") @db.Uuid
+  lecturerId      String   @map("lecturer_id") @db.Uuid
+  submittedDate   DateTime @map("submitted_date") @db.Date
+  isValid         Boolean  @default(true) @map("is_valid")
+  isSynthetic     Boolean  @default(false) @map("is_synthetic")
+
+  campaign      SurveyCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  semester      Semester       @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  courseSection CourseSection  @relation(fields: [courseSectionId], references: [id], onDelete: Restrict)
+  lecturer      Lecturer       @relation(fields: [lecturerId], references: [id], onDelete: Cascade)
+  answers       SurveyAnswer[]
+
+  @@index([campaignId, isValid], map: "ix_survey_responses_campaign")
+  @@map("survey_responses")
+}
+
+model SurveyAnswer {
+  id               String  @id @default(uuid()) @db.Uuid
+  responseId       String  @map("response_id") @db.Uuid
+  questionId       String  @map("question_id") @db.Uuid
+  likertValue      Int?    @map("likert_value")
+  choiceValuesJson Json?   @map("choice_values_json")
+  textValue        String? @map("text_value") @db.Text
+  moderationStatus String  @default("PENDING") @map("moderation_status") @db.VarChar(32) // PENDING | APPROVED_REDACTED | HIDDEN
+  redactedText     String? @map("redacted_text") @db.Text
+
+  response SurveyResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  question SurveyQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([responseId, questionId], map: "uq_survey_answers_resp_q")
+  @@map("survey_answers")
+}
+
+model SurveyAggregate {
+  id                 String   @id @default(uuid()) @db.Uuid
+  campaignId         String   @unique @map("campaign_id") @db.Uuid
+  semesterId         String   @map("semester_id") @db.Uuid
+  lecturerId         String   @map("lecturer_id") @db.Uuid
+  validResponseCount Int      @default(0) @map("valid_response_count")
+  eligibleCount      Int      @default(0) @map("eligible_count")
+  publishState       String   @default("WITHHELD_SMALL_SAMPLE") @map("publish_state") @db.VarChar(48) // WITHHELD_SMALL_SAMPLE | PUBLISHED
+  summaryJson        Json     @default("{}") @map("summary_json")
+  computedAt         DateTime @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  campaign SurveyCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  semester Semester       @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  lecturer Lecturer       @relation(fields: [lecturerId], references: [id], onDelete: Cascade)
+
+  @@index([semesterId, lecturerId], map: "ix_survey_aggregates_sem_lec")
+  @@map("survey_aggregates")
 }

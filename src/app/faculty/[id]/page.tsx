@@ -139,7 +139,38 @@ interface Faculty360Payload {
     reason: string;
   }>;
   survey_state: string;
+  survey_results?: Array<{
+    campaign_id: string;
+    campaign_name: string;
+    course_code: string;
+    section_code: string;
+    valid_response_count: number;
+    eligible_count: number;
+    publish_state: string;
+    summary: {
+      response_rate_percent: number;
+      groups: Array<{ group_code: string; average_likert: number | null; response_count: number }>;
+    } | null;
+  }>;
   evaluation_state: string;
+  evaluation_summary?: {
+    id: string;
+    cycle_name: string;
+    status: string;
+    rating_status: string;
+    computed_rating_label: string | null;
+    teaching_summary: string;
+    achievements: string;
+    reviews: Array<{
+      id: string;
+      reviewer_name: string;
+      reviewer_role: string;
+      recommendation: string;
+      content: string;
+      created_at: string;
+    }>;
+    improvement_plan: { goals: string; actions: string } | null;
+  } | null;
   is_synthetic: boolean;
   as_of: string;
 }
@@ -676,20 +707,114 @@ function Faculty360Content() {
 
       {/* Tab 4: Khảo sát */}
       {activeTab === "survey" ? (
-        <PolicyPendingNotice
-          decisionIds={["D09"]}
-          title="Khảo sát người học (Stage 5)"
-          description="Tạm khóa công bố chính thức vì bộ mẫu, tỷ trọng và ngưỡng ẩn danh theo cỡ lớp (D09) chưa được phê duyệt. Không hiển thị điểm số giả lập."
-        />
+        <div className="space-y-4">
+          {!data.survey_results || data.survey_results.length === 0 ? (
+            <PolicyPendingNotice
+              decisionIds={["D09"]}
+              title="Chưa có dữ liệu khảo sát người học cho giảng viên trong học kỳ này"
+              description="Không tự tạo điểm số giả lập. Khảo sát chỉ hiển thị khi có đợt khảo sát hợp lệ được mở tại /quality."
+            />
+          ) : (
+            data.survey_results.map((sr) => (
+              <div key={sr.campaign_id} className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#15243A]">
+                      {sr.campaign_name} ({sr.course_code} • {sr.section_code})
+                    </h3>
+                    <p className="text-xs text-[#59697D]">
+                      Số mẫu hợp lệ: {sr.valid_response_count}/{sr.eligible_count}
+                    </p>
+                  </div>
+                  <StatusChip status={sr.publish_state} />
+                </div>
+
+                {sr.publish_state !== "PUBLISHED" || !sr.summary ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    Kết quả chi tiết tạm ẩn (WITHHELD_SMALL_SAMPLE) vì chưa đạt ngưỡng mẫu tối thiểu để bảo vệ ẩn danh sinh viên.
+                  </div>
+                ) : (
+                  <div className="h-56 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={sr.summary.groups}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                        <XAxis dataKey="group_code" tick={{ fontSize: 10, fill: "#59697D" }} />
+                        <YAxis domain={[0, 5]} tick={{ fontSize: 11, fill: "#59697D" }} />
+                        <Tooltip />
+                        <Bar dataKey="average_likert" name="Điểm TB (1–5)" fill="#12365A" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
       ) : null}
 
       {/* Tab 5: Đánh giá & Nhận xét */}
       {activeTab === "evaluation" ? (
-        <PolicyPendingNotice
-          decisionIds={["D10"]}
-          title="Đánh giá & Nhận xét Ban lãnh đạo khoa (Stage 5)"
-          description="Sẽ mở biểu mẫu draft, lưu lịch sử phiên bản và khóa đánh giá sau khi phê duyệt rubric chính thức (D10)."
-        />
+        <div className="space-y-4">
+          {!data.evaluation_summary ? (
+            <PolicyPendingNotice
+              decisionIds={["D10"]}
+              title="Chưa có hồ sơ đánh giá học kỳ cho giảng viên này"
+              description="Mở đợt đánh giá và tạo phiếu tự đánh giá tại phân hệ Khảo sát & Đánh giá (/quality)."
+            />
+          ) : (
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
+                <div>
+                  <h3 className="text-base font-semibold text-[#15243A]">
+                    {data.evaluation_summary.cycle_name}
+                  </h3>
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    <StatusChip status={data.evaluation_summary.status} />
+                    <StatusChip status={data.evaluation_summary.rating_status} />
+                  </div>
+                </div>
+                <Link
+                  href="/quality"
+                  className="rounded-lg bg-[#12365A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0D2742]"
+                >
+                  Xử lý tại /quality
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
+                <div className="rounded-lg bg-[#F8FAFC] p-3">
+                  <div className="font-semibold text-[#59697D]">Tổng hợp giảng dạy (Tự đánh giá)</div>
+                  <p className="mt-1 text-[#15243A]">{data.evaluation_summary.teaching_summary || "Chưa nhập"}</p>
+                </div>
+                <div className="rounded-lg bg-[#F8FAFC] p-3">
+                  <div className="font-semibold text-[#59697D]">Kết quả đạt được</div>
+                  <p className="mt-1 text-[#15243A]">{data.evaluation_summary.achievements || "Chưa nhập"}</p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-[#15243A]">
+                  Nhận xét Ban lãnh đạo / Trưởng bộ môn ({data.evaluation_summary.reviews.length})
+                </div>
+                {data.evaluation_summary.reviews.length === 0 ? (
+                  <p className="text-xs text-[#59697D]">Chưa có nhận xét chính thức.</p>
+                ) : (
+                  data.evaluation_summary.reviews.map((rev) => (
+                    <div key={rev.id} className="rounded-lg border border-[#E2E8F0] p-3 text-xs">
+                      <div className="flex justify-between font-semibold text-[#15243A]">
+                        <span>
+                          {rev.reviewer_name} ({rev.reviewer_role})
+                        </span>
+                        <span className="font-mono text-[#59697D]">{rev.recommendation}</span>
+                      </div>
+                      <p className="mt-1 text-[#334155]">{rev.content}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       ) : null}
     </div>
   );
