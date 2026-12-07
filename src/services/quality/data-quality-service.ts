@@ -1,9 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { AuthContext, recordAuditLog, RoleCode } from "@/lib/auth";
+import { AuthContext, recordAuditLog } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { normalizeSearchText } from "@/lib/vietnamese";
-import { detectScheduleConflicts } from "@/services/schedule/conflict-detector";
 import { loadSemesterScheduleBundle } from "@/services/schedule/semester-data";
 
 export interface UnresolvedEntityGroup {
@@ -113,27 +112,39 @@ export async function computeDataQualitySummary(params: {
 
   const semId = bundle.semester.id;
 
-  const [importBatches, allAssignments, allLecturers, actions, rejectedActions] = await Promise.all([
+  const [importBatches, allLecturers, actions, rejectedActions] = await Promise.all([
     prisma.importBatch.findMany({
       where: { semesterId: semId, status: { in: ["APPLIED", "COMPLETED"] } },
-      include: { _count: { select: { rows: true, issues: true } } },
+      select: {
+        id: true,
+        summaryJson: true,
+        _count: { select: { rows: true, issues: true } },
+      },
       orderBy: { createdAt: "desc" },
     }),
-    prisma.teachingAssignment.findMany({
-      where: { semesterId: semId, status: "ACTIVE" },
-      include: {
-        courseSection: { include: { course: true } },
-        lecturer: { include: { department: true } },
-      },
-      orderBy: [{ sourceRow: "asc" }],
-    }),
     prisma.lecturer.findMany({
-      include: { department: true },
+      select: {
+        id: true,
+        employeeCode: true,
+        fullName: true,
+        searchName: true,
+        verifiedStatus: true,
+        department: { select: { name: true } },
+      },
       orderBy: { fullName: "asc" },
     }),
     prisma.identityReconciliationAction.findMany({
       where: { semesterId: semId },
-      include: {
+      select: {
+        id: true,
+        action: true,
+        status: true,
+        rawLecturerCode: true,
+        rawLecturerName: true,
+        normalizedName: true,
+        affectedCount: true,
+        reason: true,
+        createdAt: true,
         actor: { select: { fullName: true } },
         targetLecturer: { select: { fullName: true } },
       },
@@ -151,23 +162,10 @@ export async function computeDataQualitySummary(params: {
       (r) => `${buildGroupKey(r.rawLecturerCode, r.normalizedName)}::${r.targetLecturerId ?? ""}`
     )
   );
+  const lecturerById = new Map(allLecturers.map((l) => [l.id, l]));
 
-  // Scoped assignments by authorized departments
-  const deptIds = params.auth.authorizedDepartmentIds();
-  const scopedAssignments = allAssignments.filter((a) => {
-    if (params.auth.roles.size === 1 && params.auth.roles.has(RoleCode.LECTURER)) {
-      return a.lecturerId === params.auth.user.lecturerId;
-    }
-    if (deptIds !== null) {
-      if (a.lecturer?.departmentId && deptIds.includes(a.lecturer.departmentId)) return true;
-      if (a.departmentId && deptIds.includes(a.departmentId)) return true;
-      return false;
-    }
-    if (params.departmentId) {
-      return a.lecturer?.departmentId === params.departmentId || a.departmentId === params.departmentId;
-    }
-    return true;
-  });
+  // Reuse already RBAC- & department-scoped bundle.assignments instead of querying teachingAssignment twice
+  const scopedAssignments = bundle.assignments;
 
   const sourceRowsTotal = importBatches.reduce((sum, b) => {
     const s = b.summaryJson as Record<string, unknown> | null;
@@ -182,17 +180,16 @@ export async function computeDataQualitySummary(params: {
   const resolvedRows = scopedAssignments.filter((a) => a.lecturerId !== null);
   const unresolvedRows = scopedAssignments.filter((a) => a.lecturerId === null);
 
-  const conflicts = detectScheduleConflicts({
-    assignments: bundle.assignments,
-    sessions: bundle.sessions,
-  });
+  const conflicts = bundle.conflicts;
   const conflictAssignmentIds = new Set(conflicts.flatMap((c) => c.assignmentIds));
 
   const verifiedEntitySet = new Set<string>();
   const provisionalEntitySet = new Set<string>();
   for (const a of resolvedRows) {
-    if (!a.lecturerId || !a.lecturer) continue;
-    if (a.lecturer.verifiedStatus === "VERIFIED") verifiedEntitySet.add(a.lecturerId);
+    if (!a.lecturerId) continue;
+    const lec = lecturerById.get(a.lecturerId);
+    if (!lec) continue;
+    if (lec.verifiedStatus === "VERIFIED") verifiedEntitySet.add(a.lecturerId);
     else provisionalEntitySet.add(a.lecturerId);
   }
 
@@ -222,7 +219,7 @@ export async function computeDataQualitySummary(params: {
       periodsSum: 0,
     };
     existing.rows.push(row);
-    existing.courses.add(row.courseSection.course.code);
+    existing.courses.add(row.courseCode);
     if (row.departmentCodeRaw) existing.depts.add(row.departmentCodeRaw);
     existing.periodsSum += Number(row.plannedPeriods ?? 0);
     groupMap.set(gKey, existing);

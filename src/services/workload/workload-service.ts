@@ -1,6 +1,6 @@
 import { AuthContext, RoleCode } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { loadSemesterScheduleBundle } from "@/services/schedule/semester-data";
+import { loadSemesterScheduleBundle, ResolvedSemesterScope } from "@/services/schedule/semester-data";
 import {
   buildScheduleEventKey,
   calculateLecturerWorkloads,
@@ -23,27 +23,35 @@ export async function computeSemesterWorkloadReport(params: {
   statusFilter?: string | null;
   previewPolicy?: PolicyRecordInput | null;
   allowSyntheticPolicies?: boolean;
+  preloadedBundle?: ResolvedSemesterScope | null;
+  lecturerIdFilter?: string | null;
 }) {
-  // If academicYearId specified without semesterId, resolve latest active semester in that academic year
-  let targetSemesterId = params.semesterId ?? null;
-  if (!targetSemesterId && params.academicYearId) {
-    const semInYear =
-      (await prisma.semester.findFirst({
-        where: { academicYearId: params.academicYearId, isActive: true },
-      })) ??
-      (await prisma.semester.findFirst({
-        where: { academicYearId: params.academicYearId },
-        orderBy: { startDate: "desc" },
-      }));
-    if (semInYear) targetSemesterId = semInYear.id;
-  }
+  let bundle = params.preloadedBundle ?? null;
+  if (!bundle) {
+    // If academicYearId specified without semesterId, resolve latest active semester in that academic year
+    let targetSemesterId = params.semesterId ?? null;
+    if (!targetSemesterId && params.academicYearId) {
+      const semInYear =
+        (await prisma.semester.findFirst({
+          where: { academicYearId: params.academicYearId, isActive: true },
+          select: { id: true },
+        })) ??
+        (await prisma.semester.findFirst({
+          where: { academicYearId: params.academicYearId },
+          orderBy: { startDate: "desc" },
+          select: { id: true },
+        }));
+      if (semInYear) targetSemesterId = semInYear.id;
+    }
 
-  const bundle = await loadSemesterScheduleBundle({
-    auth: params.auth,
-    semesterId: targetSemesterId,
-    weekNo: params.weekNo ?? null,
-    departmentIdFilter: params.departmentId ?? null,
-  });
+    bundle = await loadSemesterScheduleBundle({
+      auth: params.auth,
+      semesterId: targetSemesterId,
+      weekNo: params.weekNo ?? null,
+      departmentIdFilter: params.departmentId ?? null,
+      skipConflicts: true,
+    });
+  }
 
   if (!bundle.semester) {
     return {
@@ -96,13 +104,13 @@ export async function computeSemesterWorkloadReport(params: {
     return { forbidden: true as const };
   }
 
-  const semRecord = await prisma.semester.findUniqueOrThrow({
-    where: { id: bundle.semester.id },
-  });
+  const semRecord = bundle.semester;
 
   // Load scoped lecturers
   const lecWhere: Record<string, unknown> = {};
-  if (deptIds !== null) {
+  if (params.lecturerIdFilter) {
+    lecWhere.id = params.lecturerIdFilter;
+  } else if (deptIds !== null) {
     if (deptIds.length > 0) lecWhere.departmentId = params.departmentId ?? { in: deptIds };
     else if (params.auth.user.lecturerId) lecWhere.id = params.auth.user.lecturerId;
     else lecWhere.id = "00000000-0000-0000-0000-000000000000";
@@ -116,18 +124,25 @@ export async function computeSemesterWorkloadReport(params: {
     lecWhere.departmentId = params.departmentId;
   }
 
-  const [lecturersRaw, policiesRaw, confirmationsRaw, sectionRows] = await Promise.all([
+  const [lecturersRaw, policiesRaw, confirmationsRaw] = await Promise.all([
     prisma.lecturer.findMany({
       where: lecWhere,
-      include: {
-        department: true,
+      select: {
+        id: true,
+        employeeCode: true,
+        fullName: true,
+        departmentId: true,
+        isSynthetic: true,
+        department: { select: { name: true } },
         semesterProfiles: {
           where: { semesterId: semRecord.id },
           orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+          take: 1,
+          select: { m1Status: true, verificationStatus: true },
         },
         users: {
-          include: {
-            scopes: { include: { role: true } },
+          select: {
+            scopes: { select: { role: { select: { code: true } } } },
           },
         },
       },
@@ -140,18 +155,27 @@ export async function computeSemesterWorkloadReport(params: {
       orderBy: [{ versionNo: "desc" }, { createdAt: "desc" }],
     }),
     prisma.teachingConfirmation.findMany({
-      where: { semesterId: semRecord.id },
-    }),
-    prisma.courseSection.findMany({
-      where: { semesterId: semRecord.id },
-      select: { id: true, studentCount: true },
+      where: params.lecturerIdFilter
+        ? { semesterId: semRecord.id, lecturerId: params.lecturerIdFilter }
+        : { semesterId: semRecord.id },
+      select: {
+        id: true,
+        eventKey: true,
+        assignmentId: true,
+        sessionDate: true,
+        sessionOfDay: true,
+        lecturerId: true,
+        plannedPeriods: true,
+        actualPeriods: true,
+        status: true,
+        linkedOriginalEventKey: true,
+      },
     }),
   ]);
 
-  const studentCountBySectionId = new Map(sectionRows.map((s) => [s.id, s.studentCount]));
   const assignmentsWithCount = bundle.assignments.map((a) => ({
     ...a,
-    studentCount: studentCountBySectionId.get(a.courseSectionId) ?? null,
+    studentCount: a.studentCount ?? null,
   }));
 
   const lecturerInputs: LecturerWorkloadInput[] = lecturersRaw.map((l) => {

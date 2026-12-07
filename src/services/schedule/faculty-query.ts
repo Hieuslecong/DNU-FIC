@@ -86,13 +86,23 @@ export async function queryFacultyDirectory(params: {
 
   const rows = await prisma.lecturer.findMany({
     where,
-    include: {
-      department: true,
-      unit: true,
+    select: {
+      id: true,
+      employeeCode: true,
+      fullName: true,
+      degree: true,
+      specialization: true,
+      departmentId: true,
+      verifiedStatus: true,
+      isSynthetic: true,
+      department: { select: { code: true, name: true } },
+      unit: { select: { name: true } },
       semesterProfiles: bundle.semester
         ? {
             where: { semesterId: bundle.semester.id },
             orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+            take: 1,
+            select: { m1Status: true, sourceEmploymentRaw: true },
           }
         : false,
     },

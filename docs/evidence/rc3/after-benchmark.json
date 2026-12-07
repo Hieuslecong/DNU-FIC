@@ -1,0 +1,641 @@
+{
+  "mode": "after",
+  "timestamp": "2026-12-07T16:34:45.023Z",
+  "dataset": "Real DNU TKB (3878 + 47 rows -> 3637 assignments)",
+  "per_endpoint_target_requests": 200,
+  "steady_state_repeats": 3,
+  "query_counts": {
+    "search": {
+      "queries": 3,
+      "status": 200
+    },
+    "faculty_directory": {
+      "queries": 6,
+      "status": 200
+    },
+    "faculty_360": {
+      "queries": 13,
+      "status": 200
+    },
+    "weekly_schedule": {
+      "queries": 6,
+      "status": 200
+    },
+    "dashboard_summary": {
+      "queries": 10,
+      "status": 200
+    },
+    "workload_summary": {
+      "queries": 8,
+      "status": 200
+    },
+    "data_quality_summary": {
+      "queries": 9,
+      "status": 200
+    },
+    "excel_export": {
+      "queries": 6,
+      "status": 200
+    }
+  },
+  "explain_analyze": {
+    "teaching_assignments_active": [
+      {
+        "QUERY PLAN": [
+          {
+            "Plan": {
+              "Node Type": "Index Scan",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Scan Direction": "Forward",
+              "Index Name": "ix_ta_sem_status_lecturer",
+              "Relation Name": "teaching_assignments",
+              "Alias": "teaching_assignments",
+              "Startup Cost": 0.26,
+              "Total Cost": 10.03,
+              "Plan Rows": 1,
+              "Plan Width": 64,
+              "Actual Startup Time": 0.084,
+              "Actual Total Time": 3.73,
+              "Actual Rows": 3637,
+              "Actual Loops": 1,
+              "Index Cond": "((semester_id = 'd3ea0d75-5ba7-4f66-8baa-4bf16bb8e609'::uuid) AND ((status)::text = 'ACTIVE'::text))",
+              "Rows Removed by Index Recheck": 0,
+              "Shared Hit Blocks": 458,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            },
+            "Planning": {
+              "Shared Hit Blocks": 123,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            },
+            "Planning Time": 2.013,
+            "Triggers": [],
+            "Execution Time": 4.155
+          }
+        ]
+      }
+    ],
+    "lecturer_search": [
+      {
+        "QUERY PLAN": [
+          {
+            "Plan": {
+              "Node Type": "Limit",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Startup Cost": 0,
+              "Total Cost": 1.09,
+              "Plan Rows": 1,
+              "Plan Width": 62,
+              "Actual Startup Time": 0.047,
+              "Actual Total Time": 0.048,
+              "Actual Rows": 0,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 1,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Seq Scan",
+                  "Parent Relationship": "Outer",
+                  "Parallel Aware": false,
+                  "Async Capable": false,
+                  "Relation Name": "lecturers",
+                  "Alias": "lecturers",
+                  "Startup Cost": 0,
+                  "Total Cost": 1.09,
+                  "Plan Rows": 1,
+                  "Plan Width": 62,
+                  "Actual Startup Time": 0.044,
+                  "Actual Total Time": 0.045,
+                  "Actual Rows": 0,
+                  "Actual Loops": 1,
+                  "Filter": "(((search_name)::text ~~* '%hieu%'::text) OR ((employee_code)::text ~~* '%hieu%'::text))",
+                  "Rows Removed by Filter": 6,
+                  "Shared Hit Blocks": 1,
+                  "Shared Read Blocks": 0,
+                  "Shared Dirtied Blocks": 0,
+                  "Shared Written Blocks": 0,
+                  "Local Hit Blocks": 0,
+                  "Local Read Blocks": 0,
+                  "Local Dirtied Blocks": 0,
+                  "Local Written Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0
+                }
+              ]
+            },
+            "Planning": {
+              "Shared Hit Blocks": 6,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            },
+            "Planning Time": 0.269,
+            "Triggers": [],
+            "Execution Time": 0.067
+          }
+        ]
+      }
+    ]
+  },
+  "mixed_concurrency_tiers": [
+    {
+      "concurrency": 1,
+      "requests": 4,
+      "failures": 0,
+      "error_rate_pct": 0,
+      "throughput_rps": 8.63,
+      "p50_ms": 128.82,
+      "p95_ms": 168.41,
+      "p99_ms": 168.41,
+      "server_stats": {
+        "pid": 1378224,
+        "cpu_pct": 0,
+        "rss_mb": 162.79
+      },
+      "db_connections": [
+        {
+          "state": "active",
+          "count": 1
+        },
+        {
+          "state": "idle",
+          "count": 8
+        }
+      ]
+    },
+    {
+      "concurrency": 5,
+      "requests": 20,
+      "failures": 0,
+      "error_rate_pct": 0,
+      "throughput_rps": 23.57,
+      "p50_ms": 207.87,
+      "p95_ms": 245.6,
+      "p99_ms": 254.24,
+      "server_stats": {
+        "pid": 1378224,
+        "cpu_pct": 0,
+        "rss_mb": 162.79
+      },
+      "db_connections": [
+        {
+          "state": "active",
+          "count": 1
+        },
+        {
+          "state": "idle",
+          "count": 11
+        }
+      ]
+    },
+    {
+      "concurrency": 10,
+      "requests": 40,
+      "failures": 0,
+      "error_rate_pct": 0,
+      "throughput_rps": 35.36,
+      "p50_ms": 274.42,
+      "p95_ms": 379.64,
+      "p99_ms": 402.56,
+      "server_stats": {
+        "pid": 1378224,
+        "cpu_pct": 0,
+        "rss_mb": 162.79
+      },
+      "db_connections": [
+        {
+          "state": "active",
+          "count": 1
+        },
+        {
+          "state": "idle",
+          "count": 18
+        }
+      ]
+    },
+    {
+      "concurrency": 20,
+      "requests": 60,
+      "failures": 0,
+      "error_rate_pct": 0,
+      "throughput_rps": 43.81,
+      "p50_ms": 448.8,
+      "p95_ms": 568.25,
+      "p99_ms": 588.71,
+      "server_stats": {
+        "pid": 1378224,
+        "cpu_pct": 0,
+        "rss_mb": 162.79
+      },
+      "db_connections": [
+        {
+          "state": "active",
+          "count": 1
+        },
+        {
+          "state": "idle",
+          "count": 28
+        }
+      ]
+    }
+  ],
+  "pilot_c10_repeats": [
+    {
+      "repeat": 1,
+      "server_stats": {
+        "pid": 1378224,
+        "cpu_pct": 0.07,
+        "rss_mb": 162.79
+      },
+      "endpoints": [
+        {
+          "endpoint_id": "search",
+          "target_p95_ms": 300,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 378.17,
+          "p50_ms": 24.52,
+          "p95_ms": 36.09,
+          "p99_ms": 53.31,
+          "avg_payload_kb": 0,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "faculty_directory",
+          "target_p95_ms": 700,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 35.51,
+          "p50_ms": 276.94,
+          "p95_ms": 302.98,
+          "p99_ms": 351.77,
+          "avg_payload_kb": 3.75,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "faculty_360",
+          "target_p95_ms": 1000,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 31.59,
+          "p50_ms": 314.59,
+          "p95_ms": 342.29,
+          "p99_ms": 347.38,
+          "avg_payload_kb": 3.41,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "weekly_schedule",
+          "target_p95_ms": 1500,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 41.47,
+          "p50_ms": 241.11,
+          "p95_ms": 270.35,
+          "p99_ms": 308.29,
+          "avg_payload_kb": 117.36,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "dashboard_summary",
+          "target_p95_ms": 1500,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 31.69,
+          "p50_ms": 309.78,
+          "p95_ms": 357.97,
+          "p99_ms": 367.82,
+          "avg_payload_kb": 9.49,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "workload_summary",
+          "target_p95_ms": 1500,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 43.88,
+          "p50_ms": 227.9,
+          "p95_ms": 249.17,
+          "p99_ms": 255.83,
+          "avg_payload_kb": 7.9,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "data_quality_summary",
+          "target_p95_ms": 2000,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 36.03,
+          "p50_ms": 275.18,
+          "p95_ms": 295.97,
+          "p99_ms": 312.96,
+          "avg_payload_kb": 22.92,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "excel_export",
+          "target_p95_ms": 5000,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 31.23,
+          "p50_ms": 319.43,
+          "p95_ms": 344.51,
+          "p99_ms": 355.57,
+          "avg_payload_kb": 12.97,
+          "meets_pilot_target": true
+        }
+      ]
+    },
+    {
+      "repeat": 2,
+      "server_stats": {
+        "pid": 1378224,
+        "cpu_pct": 0.05,
+        "rss_mb": 162.79
+      },
+      "endpoints": [
+        {
+          "endpoint_id": "search",
+          "target_p95_ms": 300,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 371.13,
+          "p50_ms": 26.18,
+          "p95_ms": 38.27,
+          "p99_ms": 44.71,
+          "avg_payload_kb": 0,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "faculty_directory",
+          "target_p95_ms": 700,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 38.16,
+          "p50_ms": 259.29,
+          "p95_ms": 280.69,
+          "p99_ms": 288,
+          "avg_payload_kb": 3.75,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "faculty_360",
+          "target_p95_ms": 1000,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 34.17,
+          "p50_ms": 294.32,
+          "p95_ms": 324.61,
+          "p99_ms": 329.13,
+          "avg_payload_kb": 3.41,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "weekly_schedule",
+          "target_p95_ms": 1500,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 46.75,
+          "p50_ms": 212.1,
+          "p95_ms": 238.47,
+          "p99_ms": 256.77,
+          "avg_payload_kb": 117.36,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "dashboard_summary",
+          "target_p95_ms": 1500,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 33.73,
+          "p50_ms": 295.03,
+          "p95_ms": 325.17,
+          "p99_ms": 329.79,
+          "avg_payload_kb": 9.49,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "workload_summary",
+          "target_p95_ms": 1500,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 44.15,
+          "p50_ms": 224.17,
+          "p95_ms": 250.14,
+          "p99_ms": 255.31,
+          "avg_payload_kb": 7.9,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "data_quality_summary",
+          "target_p95_ms": 2000,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 36.41,
+          "p50_ms": 274.49,
+          "p95_ms": 296.97,
+          "p99_ms": 318.85,
+          "avg_payload_kb": 22.92,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "excel_export",
+          "target_p95_ms": 5000,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 31.88,
+          "p50_ms": 309.88,
+          "p95_ms": 343.03,
+          "p99_ms": 349.77,
+          "avg_payload_kb": 12.97,
+          "meets_pilot_target": true
+        }
+      ]
+    },
+    {
+      "repeat": 3,
+      "server_stats": {
+        "pid": 1378224,
+        "cpu_pct": 0.05,
+        "rss_mb": 162.79
+      },
+      "endpoints": [
+        {
+          "endpoint_id": "search",
+          "target_p95_ms": 300,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 491.37,
+          "p50_ms": 19.04,
+          "p95_ms": 28.96,
+          "p99_ms": 35.56,
+          "avg_payload_kb": 0,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "faculty_directory",
+          "target_p95_ms": 700,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 39.47,
+          "p50_ms": 253.09,
+          "p95_ms": 265.53,
+          "p99_ms": 269.62,
+          "avg_payload_kb": 3.75,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "faculty_360",
+          "target_p95_ms": 1000,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 34.42,
+          "p50_ms": 292.4,
+          "p95_ms": 309.78,
+          "p99_ms": 314.97,
+          "avg_payload_kb": 3.41,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "weekly_schedule",
+          "target_p95_ms": 1500,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 48.06,
+          "p50_ms": 207.24,
+          "p95_ms": 224.82,
+          "p99_ms": 243.27,
+          "avg_payload_kb": 117.36,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "dashboard_summary",
+          "target_p95_ms": 1500,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 34.78,
+          "p50_ms": 285.53,
+          "p95_ms": 312.88,
+          "p99_ms": 330.18,
+          "avg_payload_kb": 9.49,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "workload_summary",
+          "target_p95_ms": 1500,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 44.24,
+          "p50_ms": 224.29,
+          "p95_ms": 247.33,
+          "p99_ms": 253.73,
+          "avg_payload_kb": 7.9,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "data_quality_summary",
+          "target_p95_ms": 2000,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 36.52,
+          "p50_ms": 273.41,
+          "p95_ms": 307.31,
+          "p99_ms": 318.53,
+          "avg_payload_kb": 22.92,
+          "meets_pilot_target": true
+        },
+        {
+          "endpoint_id": "excel_export",
+          "target_p95_ms": 5000,
+          "concurrency": 10,
+          "requests": 200,
+          "failures": 0,
+          "error_rate_pct": 0,
+          "throughput_rps": 33.09,
+          "p50_ms": 296.63,
+          "p95_ms": 335.18,
+          "p99_ms": 345.64,
+          "avg_payload_kb": 12.97,
+          "meets_pilot_target": true
+        }
+      ]
+    }
+  ]
+}

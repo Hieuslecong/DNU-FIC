@@ -427,6 +427,8 @@ model TeachingAssignment {
   @@unique([semesterId, businessKey], map: "uq_teaching_assignments_sem_bkey")
   @@index([semesterId, lecturerId], map: "ix_ta_semester_lecturer")
   @@index([semesterId, departmentId], map: "ix_ta_semester_dept")
+  @@index([semesterId, status, departmentId], map: "ix_ta_sem_status_dept")
+  @@index([semesterId, status, lecturerId], map: "ix_ta_sem_status_lecturer")
   @@map("teaching_assignments")
 }
 
@@ -533,6 +535,7 @@ model ScheduleException {
   createdBy  User?               @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([semesterId, originalDate], map: "ix_schedule_exceptions_sem_date")
+  @@index([semesterId, assignmentId], map: "ix_schedule_exceptions_sem_assign")
   @@map("schedule_exceptions")
 }
 

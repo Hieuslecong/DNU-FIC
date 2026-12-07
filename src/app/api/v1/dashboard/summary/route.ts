@@ -45,9 +45,15 @@ export async function GET(req: NextRequest) {
 
   const lecturers = await prisma.lecturer.findMany({
     where: lecWhere,
-    include: {
+    select: {
+      id: true,
       semesterProfiles: bundle.semester
-        ? { where: { semesterId: bundle.semester.id }, orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }] }
+        ? {
+            where: { semesterId: bundle.semester.id },
+            orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+            take: 1,
+            select: { m1Status: true },
+          }
         : false,
     },
   });
@@ -98,6 +104,7 @@ export async function GET(req: NextRequest) {
         auth,
         semesterId: bundle.semester.id,
         departmentId,
+        preloadedBundle: bundle,
       })
     : null;
   const wkKpis = workloadReport && !workloadReport.forbidden ? workloadReport.kpis : null;

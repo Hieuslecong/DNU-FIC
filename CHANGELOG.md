@@ -1,5 +1,12 @@
 # Changelog — DNU-FIC
 
+## `v1.1.0-rc.3` — Final Hardening & Performance Optimization
+- **perf(db)**: Add composite PostgreSQL indexes (`ix_ta_sem_status_dept`, `ix_ta_sem_status_lecturer`, `ix_schedule_exceptions_sem_assign`) in migration `202612070008_rc3_perf_indexes`.
+- **perf(backend)**: Push RBAC department & lecturer filters into PostgreSQL `WHERE` in `semester-data.ts`, narrow Prisma `select` projections, eliminate duplicate bundle/conflict calculations across `faculty/[id]`, `dashboard/summary`, `data-quality-service`, `report-registry`, and `workload-service`, implement windowed `+7` day schedule expansion, and disable background React Query polling (`src/app/providers.tsx`). Achieves `9.2x–19.4x` P95 reduction across `c=1..20` (`8/8` pilot endpoints pass P95 targets across 3 repeatable `c=10` runs with `0%` errors).
+- **feat(security)**: Add least-privilege runtime DB role script (`prisma/scripts/setup-db-roles.sql` / `dnu_fic_app` append-only `audit_logs`), add `REPORT_EXPORTED` audit logging to `/api/v1/faculty/export` (closing `P3-01`), bound `rate-limit.ts` buckets (`MAX_BUCKETS = 10,000`), and gate proxy IP headers behind `TRUST_PROXY === "true"`.
+- **test**: Add `tests/rc3-hardening.test.ts` (4 tests covering `dnu_fic_app` role blocks, CSV export audit/RBAC, rate-limit bounds, `weekOnly` equivalence; full `8/8` Vitest suites `42/42` passing), `scripts/benchmark-rc3.ts`, `scripts/audit-identity-rc3.ts`, and `scripts/backup-restore-drill-rc3.ts` (`18/18` table SHA-256 parity).
+- **docs**: Publish RC.3 hardening, before/after performance, identity integrity, DB role security, Docker verification, dependency risk register, and Vietnamese pilot operations guide.
+
 ## `v1.1.0-rc.2` — Stage 7 Independent Audit & Controlled Release
 - **feat(db)**: Add PostgreSQL `BEFORE UPDATE OR DELETE` trigger `trg_audit_logs_immutable` in migration `202612070007_stage7_audit_immutability_trigger` to enforce append-only `audit_logs` at the storage layer.
 - **fix(security)**: Reject cross-lecturer `?lecturer_id` queries with `403 FORBIDDEN_SCOPE` in `RPT_PUBLISHED_SURVEYS`, `RPT_EVALUATION_PROGRESS`, `RPT_WEEKLY_SCHEDULE`, and `/api/v1/schedule/coordination`.

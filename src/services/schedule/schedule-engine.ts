@@ -36,6 +36,7 @@ export interface AssignmentScheduleInput {
   sourceSheet: string;
   sourceRow: number;
   status: string; // ACTIVE, INACTIVE_NOT_IN_FILE, ROLLED_BACK
+  studentCount?: number | null;
   metadataJson?: unknown;
 }
 
@@ -137,12 +138,15 @@ export function listDatesInRangeMatchingWeekday(
   const cur = new Date(Date.UTC(sy, sm - 1, sd));
   const end = new Date(Date.UTC(ey, em - 1, ed));
 
+  const offsetDays = (targetJsDay - cur.getUTCDay() + 7) % 7;
+  if (offsetDays > 0) {
+    cur.setUTCDate(cur.getUTCDate() + offsetDays);
+  }
+
   const result: string[] = [];
   while (cur <= end && result.length < 366) {
-    if (cur.getUTCDay() === targetJsDay) {
-      result.push(toDateOnly(cur)!);
-    }
-    cur.setUTCDate(cur.getUTCDate() + 1);
+    result.push(toDateOnly(cur)!);
+    cur.setUTCDate(cur.getUTCDate() + 7);
   }
   return result;
 }
@@ -201,7 +205,11 @@ export function expandScheduleForSemester(params: {
   assignments: AssignmentScheduleInput[];
   weeks: AcademicWeekInput[];
   exceptions?: ScheduleExceptionInput[];
+  windowStartDate?: string | null;
+  windowEndDate?: string | null;
 }): ScheduledSession[] {
+  const winStart = params.windowStartDate ?? null;
+  const winEnd = params.windowEndDate ?? null;
   const normalizedWeeks = params.weeks
     .map((w) => ({
       weekNo: w.weekNo,
@@ -216,6 +224,7 @@ export function expandScheduleForSemester(params: {
   const globalHolidays = new Map<string, ScheduleExceptionInput>();
   const exceptionsByAssignmentDate = new Map<string, ScheduleExceptionInput[]>();
   const makeupByAssignment = new Map<string, ScheduleExceptionInput[]>();
+  const rescheduledIntoWindowByAssignment = new Map<string, ScheduleExceptionInput[]>();
 
   for (const ex of exceptions) {
     const origDate = toDateOnly(ex.originalDate);
@@ -231,6 +240,21 @@ export function expandScheduleForSemester(params: {
         const list = exceptionsByAssignmentDate.get(k) ?? [];
         list.push(ex);
         exceptionsByAssignmentDate.set(k, list);
+
+        if (ex.exceptionType === "RESCHEDULED" && (winStart || winEnd)) {
+          const targetDate = toDateOnly(ex.newDate);
+          const origOutside =
+            Boolean(winStart && origDate < winStart) || Boolean(winEnd && origDate > winEnd);
+          const targetInside =
+            Boolean(targetDate) &&
+            (!winStart || targetDate! >= winStart) &&
+            (!winEnd || targetDate! <= winEnd);
+          if (origOutside && targetInside) {
+            const list2 = rescheduledIntoWindowByAssignment.get(ex.assignmentId) ?? [];
+            list2.push(ex);
+            rescheduledIntoWindowByAssignment.set(ex.assignmentId, list2);
+          }
+        }
       }
     }
   }
@@ -244,7 +268,11 @@ export function expandScheduleForSemester(params: {
     const seenDatesForAssignment = new Set<string>();
 
     for (const win of windows) {
-      const dates = listDatesInRangeMatchingWeekday(win.start, win.end, a.dayOfWeek);
+      let rangeStart = win.start;
+      let rangeEnd = win.end;
+      if (winStart && rangeStart && rangeStart < winStart) rangeStart = winStart;
+      if (winEnd && rangeEnd && rangeEnd > winEnd) rangeEnd = winEnd;
+      const dates = listDatesInRangeMatchingWeekday(rangeStart, rangeEnd, a.dayOfWeek);
       for (const dateOnly of dates) {
         if (seenDatesForAssignment.has(dateOnly)) continue;
         seenDatesForAssignment.add(dateOnly);
@@ -335,10 +363,12 @@ export function expandScheduleForSemester(params: {
       }
     }
 
-    // Standalone MAKEUP exceptions attached to this assignment
+    // Standalone MAKEUP exceptions & RESCHEDULED sessions moving into requested window
     for (const mk of makeupByAssignment.get(a.id) ?? []) {
       const targetDate = toDateOnly(mk.newDate ?? mk.originalDate);
       if (!targetDate) continue;
+      if (winStart && targetDate < winStart) continue;
+      if (winEnd && targetDate > winEnd) continue;
       const targetWeek = findAcademicWeek(targetDate, normalizedWeeks);
       sessions.push({
         sessionId: `${a.id}:${targetDate}:MAKEUP:${mk.id}`,
@@ -368,12 +398,45 @@ export function expandScheduleForSemester(params: {
         exceptionReason: mk.reason ?? "Buổi dạy bù bổ sung",
       });
     }
+    for (const resEx of rescheduledIntoWindowByAssignment.get(a.id) ?? []) {
+      const origDate = toDateOnly(resEx.originalDate) ?? "";
+      const targetDate = toDateOnly(resEx.newDate);
+      if (!targetDate) continue;
+      const targetWeek = findAcademicWeek(targetDate, normalizedWeeks);
+      sessions.push({
+        sessionId: `${a.id}:${targetDate}:MAKEUP`,
+        assignmentId: a.id,
+        semesterId: a.semesterId,
+        date: targetDate,
+        dayOfWeek: getDnuWeekdayFromDateOnly(targetDate),
+        weekNo: targetWeek.weekNo,
+        weekLabel: targetWeek.weekLabel,
+        sessionOfDay: resEx.newSessionOfDay ?? a.sessionOfDay ?? "Chưa rõ",
+        startPeriod: a.startPeriod,
+        periodCount: a.periodCount ?? 0,
+        courseCode: a.courseCode,
+        courseName: a.courseName,
+        sectionCode: a.sectionCode,
+        classCode: a.classCode,
+        lecturerId: a.lecturerId,
+        lecturerCodeRaw: a.lecturerCodeRaw,
+        lecturerNameRaw: a.lecturerNameRaw,
+        departmentCodeRaw: a.departmentCodeRaw,
+        roomCode: resEx.newRoomCode ?? a.roomCode,
+        buildingRaw: a.buildingRaw,
+        phaseType: a.phaseType,
+        sourceSheet: a.sourceSheet,
+        sourceRow: a.sourceRow,
+        status: "MAKEUP",
+        exceptionReason: resEx.reason ?? `Dạy bù từ ngày ${origDate}`,
+      });
+    }
   }
 
   sessions.sort((x, y) => {
-    if (x.date !== y.date) return x.date.localeCompare(y.date);
-    if (x.sessionOfDay !== y.sessionOfDay) return x.sessionOfDay.localeCompare(y.sessionOfDay);
-    return x.sectionCode.localeCompare(y.sectionCode);
+    if (x.date !== y.date) return x.date < y.date ? -1 : 1;
+    if (x.sessionOfDay !== y.sessionOfDay) return x.sessionOfDay < y.sessionOfDay ? -1 : 1;
+    return x.sectionCode < y.sectionCode ? -1 : x.sectionCode > y.sectionCode ? 1 : 0;
   });
 
   return sessions;

@@ -1,0 +1,111 @@
+{
+  "timestamp": "2026-12-07T16:40:21.796Z",
+  "tables_verified": 18,
+  "backup_ms": 580.46,
+  "dump_bytes": 1392498,
+  "restore_ms": 1036.85,
+  "table_parity": {
+    "lecturers": {
+      "src_count": 6,
+      "dst_count": 6,
+      "match": true
+    },
+    "lecturer_semester_profiles": {
+      "src_count": 6,
+      "dst_count": 6,
+      "match": true
+    },
+    "teaching_assignments": {
+      "src_count": 3637,
+      "dst_count": 3637,
+      "match": true
+    },
+    "import_batches": {
+      "src_count": 1,
+      "dst_count": 1,
+      "match": true
+    },
+    "import_lineage": {
+      "src_count": 3637,
+      "dst_count": 3637,
+      "match": true
+    },
+    "identity_reconciliation_actions": {
+      "src_count": 1,
+      "dst_count": 1,
+      "match": true
+    },
+    "schedule_exceptions": {
+      "src_count": 1,
+      "dst_count": 1,
+      "match": true
+    },
+    "teaching_confirmations": {
+      "src_count": 1,
+      "dst_count": 1,
+      "match": true
+    },
+    "schedule_coordination_requests": {
+      "src_count": 1,
+      "dst_count": 1,
+      "match": true
+    },
+    "policy_versions": {
+      "src_count": 1,
+      "dst_count": 1,
+      "match": true
+    },
+    "survey_form_versions": {
+      "src_count": 1,
+      "dst_count": 1,
+      "match": true
+    },
+    "survey_participation_eligibilities": {
+      "src_count": 1,
+      "dst_count": 1,
+      "match": true
+    },
+    "survey_responses": {
+      "src_count": 1,
+      "dst_count": 1,
+      "match": true
+    },
+    "survey_aggregates": {
+      "src_count": 1,
+      "dst_count": 1,
+      "match": true
+    },
+    "evaluation_reviews": {
+      "src_count": 1,
+      "dst_count": 1,
+      "match": true
+    },
+    "lecturer_self_assessments": {
+      "src_count": 1,
+      "dst_count": 1,
+      "match": true
+    },
+    "user_sessions": {
+      "src_count": 0,
+      "dst_count": 0,
+      "match": true
+    },
+    "audit_logs": {
+      "src_count": 2,
+      "dst_count": 2,
+      "match": true
+    }
+  },
+  "checksum_all_match": true,
+  "restored_health_status": 200,
+  "restored_faculty_api_status": 200,
+  "golden_case_hieu_after_restore": {
+    "source_rows": 14,
+    "assigned_periods": 135,
+    "scheduled_sessions": 27,
+    "courses": 3,
+    "sections": 6,
+    "week19_sessions": 4,
+    "week19_periods": 20
+  }
+}

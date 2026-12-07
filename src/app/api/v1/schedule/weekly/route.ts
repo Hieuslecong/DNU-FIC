@@ -34,18 +34,34 @@ export async function GET(req: NextRequest) {
     semesterId,
     weekNo,
     departmentIdFilter: departmentId,
+    weekOnly: true,
   });
 
-  // Load lecturer metadata (degree, home dept, M1 status) for known lecturers
+  const neededLecIds = Array.from(
+    new Set(bundle.assignments.map((a) => a.lecturerId).filter((x): x is string => Boolean(x)))
+  );
+
+  // Load lecturer metadata (degree, home dept, M1 status) only for referenced lecturers
   const [lecturers, confirmations] = await Promise.all([
-    prisma.lecturer.findMany({
-      include: {
-        department: true,
-        semesterProfiles: bundle.semester
-          ? { where: { semesterId: bundle.semester.id }, orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }] }
-          : false,
-      },
-    }),
+    neededLecIds.length > 0
+      ? prisma.lecturer.findMany({
+          where: { id: { in: neededLecIds } },
+          select: {
+            id: true,
+            employeeCode: true,
+            fullName: true,
+            department: { select: { name: true } },
+            semesterProfiles: bundle.semester
+              ? {
+                  where: { semesterId: bundle.semester.id },
+                  orderBy: [{ effectiveFrom: "desc" }, { version: "desc" }],
+                  take: 1,
+                  select: { m1Status: true },
+                }
+              : false,
+          },
+        })
+      : Promise.resolve([]),
     bundle.semester
       ? prisma.teachingConfirmation.findMany({
           where: { semesterId: bundle.semester.id },

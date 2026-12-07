@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AuthContext, RoleCode } from "@/lib/auth";
 import {
@@ -16,6 +17,7 @@ export interface ResolvedSemesterScope {
     id: string;
     code: string;
     name: string;
+    academicYearId: string;
     academicYearCode: string;
     startDate: string;
     endDate: string;
@@ -35,15 +37,45 @@ export async function resolveTargetSemester(semesterId?: string | null) {
   const sem = semesterId
     ? await prisma.semester.findUnique({
         where: { id: semesterId },
-        include: { academicYear: true },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          academicYearId: true,
+          startDate: true,
+          endDate: true,
+          status: true,
+          isActive: true,
+          academicYear: { select: { code: true } },
+        },
       })
     : (await prisma.semester.findFirst({
         where: { isActive: true },
-        include: { academicYear: true },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          academicYearId: true,
+          startDate: true,
+          endDate: true,
+          status: true,
+          isActive: true,
+          academicYear: { select: { code: true } },
+        },
       })) ??
       (await prisma.semester.findFirst({
         orderBy: { startDate: "desc" },
-        include: { academicYear: true },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          academicYearId: true,
+          startDate: true,
+          endDate: true,
+          status: true,
+          isActive: true,
+          academicYear: { select: { code: true } },
+        },
       }));
 
   return sem;
@@ -72,6 +104,10 @@ export async function loadSemesterScheduleBundle(params: {
   semesterId?: string | null;
   weekNo?: number | null;
   departmentIdFilter?: string | null;
+  lecturerIdFilter?: string | null;
+  onlyResolvedLecturers?: boolean;
+  weekOnly?: boolean;
+  skipConflicts?: boolean;
 }): Promise<ResolvedSemesterScope> {
   const sem = await resolveTargetSemester(params.semesterId);
   const todayIct = getTodayInHoChiMinh();
@@ -89,32 +125,11 @@ export async function loadSemesterScheduleBundle(params: {
     };
   }
 
-  const [weeksRaw, assignmentsRaw, exceptionsRaw] = await Promise.all([
-    prisma.academicWeek.findMany({
-      where: { semesterId: sem.id },
-      orderBy: { weekNo: "asc" },
-    }),
-    prisma.teachingAssignment.findMany({
-      where: { semesterId: sem.id, status: "ACTIVE" },
-      include: {
-        courseSection: {
-          include: {
-            course: true,
-            academicClass: true,
-          },
-        },
-        room: true,
-        lecturer: {
-          select: { id: true, departmentId: true },
-        },
-      },
-      orderBy: [{ sourceRow: "asc" }],
-    }),
-    prisma.scheduleException.findMany({
-      where: { semesterId: sem.id },
-      include: { newRoom: true },
-    }),
-  ]);
+  const weeksRaw = await prisma.academicWeek.findMany({
+    where: { semesterId: sem.id },
+    select: { id: true, weekNo: true, startDate: true, endDate: true, label: true },
+    orderBy: { weekNo: "asc" },
+  });
 
   const weeks: AcademicWeekInput[] = weeksRaw.map((w) => ({
     id: w.id,
@@ -126,11 +141,150 @@ export async function loadSemesterScheduleBundle(params: {
 
   const selectedWeek = selectActiveOrRequestedWeek(weeks, params.weekNo ?? null, todayIct);
 
-  // Enforce RBAC & Department scope on loaded assignments
+  // Push exact RBAC & Department scope into PostgreSQL WHERE clause
   const deptIds = params.auth.authorizedDepartmentIds();
   const isSelfLecturerOnly =
     params.auth.roles.size === 1 && params.auth.roles.has(RoleCode.LECTURER);
 
+  const andClauses: Prisma.TeachingAssignmentWhereInput[] = [
+    { semesterId: sem.id },
+    { status: "ACTIVE" },
+  ];
+
+  if (isSelfLecturerOnly) {
+    if (!params.auth.user.lecturerId) {
+      return {
+        semester: {
+          id: sem.id,
+          code: sem.code,
+          name: sem.name,
+          academicYearId: sem.academicYearId,
+          academicYearCode: sem.academicYear.code,
+          startDate: toDateOnly(sem.startDate) ?? "",
+          endDate: toDateOnly(sem.endDate) ?? "",
+          status: sem.status,
+          isActive: sem.isActive,
+        },
+        weeks,
+        selectedWeek,
+        todayIct,
+        assignments: [],
+        sessions: [],
+        conflicts: [],
+        asOf: new Date().toISOString(),
+      };
+    }
+    andClauses.push({ lecturerId: params.auth.user.lecturerId });
+  } else if (deptIds !== null) {
+    const scopeOr: Prisma.TeachingAssignmentWhereInput[] = [];
+    if (deptIds.length > 0) {
+      scopeOr.push({ lecturer: { is: { departmentId: { in: deptIds } } } });
+      scopeOr.push({
+        AND: [
+          { OR: [{ lecturerId: null }, { lecturer: { is: { departmentId: null } } }] },
+          { departmentId: { in: deptIds } },
+        ],
+      });
+    }
+    if (params.auth.user.lecturerId) {
+      scopeOr.push({ lecturerId: params.auth.user.lecturerId });
+    }
+    if (scopeOr.length === 0) {
+      return {
+        semester: {
+          id: sem.id,
+          code: sem.code,
+          name: sem.name,
+          academicYearId: sem.academicYearId,
+          academicYearCode: sem.academicYear.code,
+          startDate: toDateOnly(sem.startDate) ?? "",
+          endDate: toDateOnly(sem.endDate) ?? "",
+          status: sem.status,
+          isActive: sem.isActive,
+        },
+        weeks,
+        selectedWeek,
+        todayIct,
+        assignments: [],
+        sessions: [],
+        conflicts: [],
+        asOf: new Date().toISOString(),
+      };
+    }
+    andClauses.push({ OR: scopeOr });
+  }
+
+  if (params.departmentIdFilter && !isSelfLecturerOnly) {
+    andClauses.push({
+      OR: [
+        { lecturer: { is: { departmentId: params.departmentIdFilter } } },
+        { AND: [{ lecturerId: null }, { departmentId: params.departmentIdFilter }] },
+      ],
+    });
+  }
+
+  if (params.lecturerIdFilter) {
+    andClauses.push({ lecturerId: params.lecturerIdFilter });
+  } else if (params.onlyResolvedLecturers) {
+    andClauses.push({ lecturerId: { not: null } });
+  }
+
+  const [assignmentsRaw, exceptionsRaw] = await Promise.all([
+    prisma.teachingAssignment.findMany({
+      where: { AND: andClauses },
+      select: {
+        id: true,
+        semesterId: true,
+        businessKey: true,
+        courseSectionId: true,
+        lecturerId: true,
+        lecturerCodeRaw: true,
+        lecturerNameRaw: true,
+        departmentId: true,
+        departmentCodeRaw: true,
+        roomId: true,
+        dayOfWeek: true,
+        sessionOfDay: true,
+        startPeriod: true,
+        periodCount: true,
+        plannedPeriods: true,
+        startDate: true,
+        endDate: true,
+        phaseType: true,
+        sourceSheet: true,
+        sourceRow: true,
+        status: true,
+        metadataJson: true,
+        courseSection: {
+          select: {
+            code: true,
+            studentCount: true,
+            course: { select: { code: true, name: true } },
+            academicClass: { select: { code: true } },
+          },
+        },
+        room: { select: { code: true, campus: true } },
+        lecturer: { select: { id: true, departmentId: true } },
+      },
+      orderBy: [{ sourceRow: "asc" }],
+    }),
+    prisma.scheduleException.findMany({
+      where: { semesterId: sem.id },
+      select: {
+        id: true,
+        semesterId: true,
+        assignmentId: true,
+        exceptionType: true,
+        originalDate: true,
+        newDate: true,
+        newSessionOfDay: true,
+        reason: true,
+        newRoom: { select: { code: true } },
+      },
+    }),
+  ]);
+
+  // Defense-in-depth RBAC scope verification
   const scopedRaw = assignmentsRaw.filter((a) => {
     if (isSelfLecturerOnly) {
       return Boolean(params.auth.user.lecturerId && a.lecturerId === params.auth.user.lecturerId);
@@ -181,6 +335,7 @@ export async function loadSemesterScheduleBundle(params: {
     sourceSheet: a.sourceSheet,
     sourceRow: a.sourceRow,
     status: a.status,
+    studentCount: a.courseSection.studentCount,
     metadataJson: a.metadataJson,
   }));
 
@@ -196,14 +351,26 @@ export async function loadSemesterScheduleBundle(params: {
     reason: ex.reason,
   }));
 
-  const sessions = expandScheduleForSemester({ assignments, weeks, exceptions });
-  const conflicts = detectScheduleConflicts({ assignments, sessions });
+  const windowStartDate =
+    params.weekOnly && selectedWeek ? toDateOnly(selectedWeek.startDate) : null;
+  const windowEndDate =
+    params.weekOnly && selectedWeek ? toDateOnly(selectedWeek.endDate) : null;
+
+  const sessions = expandScheduleForSemester({
+    assignments,
+    weeks,
+    exceptions,
+    windowStartDate,
+    windowEndDate,
+  });
+  const conflicts = params.skipConflicts ? [] : detectScheduleConflicts({ assignments, sessions });
 
   return {
     semester: {
       id: sem.id,
       code: sem.code,
       name: sem.name,
+      academicYearId: sem.academicYearId,
       academicYearCode: sem.academicYear.code,
       startDate: toDateOnly(sem.startDate) ?? "",
       endDate: toDateOnly(sem.endDate) ?? "",

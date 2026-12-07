@@ -28,10 +28,31 @@ export async function GET(
   const weekNoRaw = req.nextUrl.searchParams.get("week_no")?.trim();
   const requestedWeekNo = weekNoRaw && Number.isFinite(Number(weekNoRaw)) ? Number(weekNoRaw) : null;
 
+  // Check lecturer existence & RBAC scope first before loading semester assignments
+  const lecMeta = await prisma.lecturer.findUnique({
+    where: { id },
+    select: { id: true, departmentId: true },
+  });
+  if (!lecMeta) {
+    return jsonError(404, "LECTURER_NOT_FOUND", "Không tìm thấy hồ sơ giảng viên trong phạm vi cho phép.", requestId);
+  }
+
+  const deptIds = auth.authorizedDepartmentIds();
+  let allowed = false;
+  if (deptIds === null) {
+    allowed = auth.roles.size === 1 && auth.roles.has(RoleCode.LECTURER) ? auth.user.lecturerId === lecMeta.id : true;
+  } else {
+    allowed = Boolean((lecMeta.departmentId && deptIds.includes(lecMeta.departmentId)) || auth.user.lecturerId === lecMeta.id);
+  }
+  if (!allowed) {
+    return jsonError(404, "LECTURER_NOT_FOUND", "Không tìm thấy hồ sơ giảng viên trong phạm vi cho phép.", requestId);
+  }
+
   const bundle = await loadSemesterScheduleBundle({
     auth,
     semesterId,
     weekNo: requestedWeekNo,
+    departmentIdFilter: lecMeta.departmentId ?? undefined,
   });
 
   const lec = await prisma.lecturer.findUnique({
@@ -49,18 +70,6 @@ export async function GET(
   });
 
   if (!lec) {
-    return jsonError(404, "LECTURER_NOT_FOUND", "Không tìm thấy hồ sơ giảng viên trong phạm vi cho phép.", requestId);
-  }
-
-  const deptIds = auth.authorizedDepartmentIds();
-  let allowed = false;
-  if (deptIds === null) {
-    allowed = auth.roles.size === 1 && auth.roles.has(RoleCode.LECTURER) ? auth.user.lecturerId === lec.id : true;
-  } else {
-    allowed = Boolean((lec.departmentId && deptIds.includes(lec.departmentId)) || auth.user.lecturerId === lec.id);
-  }
-
-  if (!allowed) {
     return jsonError(404, "LECTURER_NOT_FOUND", "Không tìm thấy hồ sơ giảng viên trong phạm vi cho phép.", requestId);
   }
 
@@ -103,6 +112,8 @@ export async function GET(
         semesterId: bundle.semester.id,
         weekNo: selectedWeekNo,
         allowSyntheticPolicies: lec.isSynthetic,
+        preloadedBundle: bundle,
+        lecturerIdFilter: lec.id,
       })
     : null;
   const workloadRow = workloadReport?.items?.find((item) => item.lecturer_id === lec.id) ?? null;

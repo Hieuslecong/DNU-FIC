@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthContext, jsonError, RoleCode } from "@/lib/auth";
+import { getAuthContext, jsonError, recordAuditLog, RoleCode } from "@/lib/auth";
 import { queryFacultyDirectory } from "@/services/schedule/faculty-query";
 
 function escapeCsvCell(value: unknown): string {
@@ -91,6 +91,26 @@ export async function GET(req: NextRequest) {
         .join(",")
     );
   }
+
+  await recordAuditLog({
+    actorId: auth.user.id,
+    action: "REPORT_EXPORTED",
+    entityType: "FACULTY_DIRECTORY_CSV",
+    entityId: res.semester?.id ?? "ALL",
+    scope: sp.get("department_id")?.trim()
+      ? `DEPT:${sp.get("department_id")!.trim()}`
+      : auth.authorizedDepartmentIds()
+      ? `DEPT_SCOPED(${auth.authorizedDepartmentIds()!.length})`
+      : "ALL_AUTHORIZED",
+    redactedAfter: {
+      report_id: "FACULTY_DIRECTORY_CSV",
+      format: "csv",
+      row_count: res.items.length,
+      semester_id: res.semester?.id ?? null,
+      m1_status: sp.get("m1_status")?.trim() || null,
+    },
+    requestId,
+  });
 
   return new NextResponse(`\uFEFF${lines.join("\r\n")}\r\n`, {
     status: 200,

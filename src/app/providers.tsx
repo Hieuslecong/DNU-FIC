@@ -14,6 +14,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
           queries: {
             staleTime: 15_000,
             refetchInterval: 30_000,
+            refetchIntervalInBackground: false,
+            refetchOnWindowFocus: false,
             retry: 1,
           },
         },

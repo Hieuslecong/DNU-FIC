@@ -1,0 +1,59 @@
+{
+  "timestamp": "2026-12-07T16:28:05.311Z",
+  "import_batch_id": "2d0b0c24-4c24-4606-8688-05e68e5a5b20",
+  "import_summary": {
+    "unique_assignments_created": 3637,
+    "exact_duplicates_collapsed": null,
+    "apply_result": {
+      "batch_id": "2d0b0c24-4c24-4606-8688-05e68e5a5b20",
+      "status": "APPLIED",
+      "created_assignments": 3637,
+      "updated_assignments": 0,
+      "skipped_manual_edits": 0
+    }
+  },
+  "identity_breakdown": {
+    "resolved_assignments": 0,
+    "unresolved_assignments_lecturer_id_null": 3637,
+    "unresolved_blank_code_rows": 1968,
+    "unresolved_unmatched_code_rows": 1669,
+    "distinct_unresolved_entity_groups": 282,
+    "same_normalized_name_with_different_codes_count": 11,
+    "auto_merged_by_name": 0
+  },
+  "cntt_department_scope": {
+    "directory_lecturers": 5,
+    "dq_unique_assignments": 276,
+    "dq_resolved_rows": 0,
+    "dq_unresolved_rows": 276,
+    "dq_unresolved_groups": 30
+  },
+  "cross_module_consistency": {
+    "global_search_unresolved_leaked_as_verified": false,
+    "faculty_directory_entities": 5,
+    "faculty_directory_unresolved_auto_promoted": false,
+    "dq_reporting_eligibility": "OFFICIAL_FACULTY_REPORTS_EXCLUDE_UNRESOLVED_ROWS",
+    "dq_status_dimensions": {
+      "import_reconciliation_status": "RECONCILED_WITH_DUPLICATES_COLLAPSED",
+      "identity_verification_status": "PARTIALLY_UNRESOLVED_IDENTITY",
+      "faculty_record_status": "0 VERIFIED / 0 PROVISIONAL",
+      "reporting_eligibility": "OFFICIAL_FACULTY_REPORTS_EXCLUDE_UNRESOLVED_ROWS"
+    },
+    "workload_items_count": 5,
+    "rpt_faculty_semester_rows": 5,
+    "rpt_verified_m1_rows": 0,
+    "rpt_data_quality_rows": 9
+  },
+  "golden_case_hieu": {
+    "lecturer_id": null,
+    "raw_code": "88803119",
+    "source_rows": 14,
+    "assigned_periods": 135,
+    "scheduled_sessions": 27,
+    "courses": 3,
+    "sections": 6,
+    "week19_sessions": 4,
+    "week19_periods": 20,
+    "m1_status": "UNKNOWN"
+  }
+}

@@ -410,11 +410,29 @@ export const REPORT_REGISTRY: ReportDefinition[] = [
     supportedFilters: ["semester", "week", "department", "lecturer"],
     exportRules: ["Ngày theo múi giờ Asia/Ho_Chi_Minh", "Phản ánh cả các buổi điều phối nội bộ nếu có"],
     async query(auth, filters) {
+      const isSelf = auth.roles.size === 1 && auth.roles.has(RoleCode.LECTURER);
+      if (isSelf && filters.lecturerId && filters.lecturerId !== auth.user.lecturerId) {
+        const check = checkScopeAndBuildMeta(
+          auth,
+          this,
+          null,
+          filters,
+          "ScheduleEngine (Asia/Ho_Chi_Minh)",
+          "Lịch chi tiết theo tuần đã chọn."
+        );
+        return { forbidden: true, metadata: { ...check.meta, scope: "FORBIDDEN" }, columns: [], rows: [] };
+      }
+      const enforcedLecturerId = isSelf
+        ? (auth.user.lecturerId ?? "00000000-0000-0000-0000-000000000000")
+        : filters.lecturerId;
       const bundle = await loadSemesterScheduleBundle({
         auth,
         semesterId: filters.semesterId,
         weekNo: filters.weekNo,
         departmentIdFilter: filters.departmentId,
+        lecturerIdFilter: enforcedLecturerId ?? undefined,
+        weekOnly: filters.weekNo !== null && filters.weekNo !== undefined,
+        skipConflicts: true,
       });
       const check = checkScopeAndBuildMeta(
         auth,
@@ -426,13 +444,6 @@ export const REPORT_REGISTRY: ReportDefinition[] = [
       );
       if (check.forbidden) return { forbidden: true, metadata: check.meta, columns: [], rows: [] };
       const targetWeek = bundle.selectedWeek?.weekNo ?? filters.weekNo;
-      const isSelf = auth.roles.size === 1 && auth.roles.has(RoleCode.LECTURER);
-      if (isSelf && filters.lecturerId && filters.lecturerId !== auth.user.lecturerId) {
-        return { forbidden: true, metadata: { ...check.meta, scope: "FORBIDDEN" }, columns: [], rows: [] };
-      }
-      const enforcedLecturerId = isSelf
-        ? (auth.user.lecturerId ?? "00000000-0000-0000-0000-000000000000")
-        : filters.lecturerId;
       const sessions = bundle.sessions
         .filter((s) => (targetWeek !== null && targetWeek !== undefined ? s.weekNo === targetWeek : true))
         .filter((s) => !enforcedLecturerId || s.lecturerId === enforcedLecturerId);
