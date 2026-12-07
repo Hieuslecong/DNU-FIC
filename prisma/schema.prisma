@@ -14,9 +14,12 @@ model Department {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  units      AcademicUnit[]
-  lecturers  Lecturer[]
-  userScopes UserScope[]
+  units       AcademicUnit[]
+  lecturers   Lecturer[]
+  userScopes  UserScope[]
+  courses     Course[]
+  classes     AcademicClass[]
+  assignments TeachingAssignment[]
 
   @@map("departments")
 }
@@ -65,6 +68,9 @@ model Semester {
   weeks            AcademicWeek[]
   lecturerProfiles LecturerSemesterProfile[]
   policyVersions   PolicyVersion[]
+  courseSections   CourseSection[]
+  assignments      TeachingAssignment[]
+  importBatches    ImportBatch[]
 
   @@unique([academicYearId, code], map: "uq_semesters_year_code")
   @@map("semesters")
@@ -114,6 +120,7 @@ model Lecturer {
   unit             AcademicUnit?             @relation(fields: [unitId], references: [id], onDelete: SetNull)
   semesterProfiles LecturerSemesterProfile[]
   users            User[]
+  assignments      TeachingAssignment[]
 
   @@index([searchName], map: "ix_lecturers_search_name")
   @@index([departmentId], map: "ix_lecturers_department_id")
@@ -169,11 +176,31 @@ model User {
 
   lecturer         Lecturer?                 @relation(fields: [lecturerId], references: [id], onDelete: SetNull)
   scopes           UserScope[]
+  sessions         UserSession[]
   verifiedProfiles LecturerSemesterProfile[] @relation("ProfileVerifier")
   approvedPolicies PolicyVersion[]           @relation("PolicyApprover")
+  uploadedImports  ImportBatch[]             @relation("ImportUploader")
+  approvedImports  ImportBatch[]             @relation("ImportApprover")
   auditLogs        AuditLog[]                @relation("AuditActor")
 
   @@map("users")
+}
+
+model UserSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  jti       String    @unique @db.VarChar(64)
+  userId    String    @map("user_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  ipAddress String?   @map("ip_address") @db.VarChar(64)
+  userAgent String?   @map("user_agent") @db.VarChar(255)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "ix_user_sessions_user_id")
+  @@index([expiresAt], map: "ix_user_sessions_expires_at")
+  @@map("user_sessions")
 }
 
 model UserScope {
@@ -231,4 +258,192 @@ model AuditLog {
   @@index([occurredAt], map: "ix_audit_logs_occurred_at")
   @@index([entityType, entityId], map: "ix_audit_logs_entity")
   @@map("audit_logs")
+}
+
+model Course {
+  id           String   @id @default(uuid()) @db.Uuid
+  code         String   @unique @db.VarChar(64)
+  name         String   @db.VarChar(255)
+  credits      Decimal? @db.Decimal(4, 1)
+  departmentId String?  @map("department_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  department     Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  courseSections CourseSection[]
+
+  @@map("courses")
+}
+
+model AcademicClass {
+  id           String   @id @default(uuid()) @db.Uuid
+  code         String   @unique @db.VarChar(64)
+  name         String   @db.VarChar(200)
+  cohort       String?  @db.VarChar(32)
+  departmentId String?  @map("department_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  department     Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  courseSections CourseSection[]
+
+  @@map("academic_classes")
+}
+
+model CourseSection {
+  id              String   @id @default(uuid()) @db.Uuid
+  semesterId      String   @map("semester_id") @db.Uuid
+  code            String   @db.VarChar(120)
+  name            String   @db.VarChar(255)
+  courseId        String   @map("course_id") @db.Uuid
+  academicClassId String?  @map("academic_class_id") @db.Uuid
+  studentCount    Int?     @map("student_count")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  semester      Semester             @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  course        Course               @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  academicClass AcademicClass?       @relation(fields: [academicClassId], references: [id], onDelete: SetNull)
+  assignments   TeachingAssignment[]
+
+  @@unique([semesterId, code], map: "uq_course_sections_sem_code")
+  @@map("course_sections")
+}
+
+model Room {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(64)
+  campus    String?  @db.VarChar(64)
+  capacity  Int?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  assignments TeachingAssignment[]
+
+  @@map("rooms")
+}
+
+model TeachingAssignment {
+  id                String    @id @default(uuid()) @db.Uuid
+  semesterId        String    @map("semester_id") @db.Uuid
+  businessKey       String    @map("business_key") @db.VarChar(512)
+  courseSectionId   String    @map("course_section_id") @db.Uuid
+  lecturerId        String?   @map("lecturer_id") @db.Uuid
+  lecturerCodeRaw   String?   @map("lecturer_code_raw") @db.VarChar(64)
+  lecturerNameRaw   String?   @map("lecturer_name_raw") @db.VarChar(200)
+  departmentId      String?   @map("department_id") @db.Uuid
+  departmentCodeRaw String?   @map("department_code_raw") @db.VarChar(64)
+  roomId            String?   @map("room_id") @db.Uuid
+  dayOfWeek         Int?      @map("day_of_week")
+  sessionOfDay      String?   @map("session_of_day") @db.VarChar(32)
+  startPeriod       Int?      @map("start_period")
+  periodCount       Int?      @map("period_count")
+  plannedPeriods    Decimal?  @map("planned_periods") @db.Decimal(6, 2)
+  startDate         DateTime? @map("start_date") @db.Date
+  endDate           DateTime? @map("end_date") @db.Date
+  phaseType         String    @default("COMBINED") @map("phase_type") @db.VarChar(32)
+  sourceSheet       String    @map("source_sheet") @db.VarChar(32)
+  sourceRow         Int       @map("source_row")
+  importBatchId     String?   @map("import_batch_id") @db.Uuid
+  isManuallyEdited  Boolean   @default(false) @map("is_manually_edited")
+  status            String    @default("ACTIVE") @db.VarChar(32)
+  metadataJson      Json      @default("{}") @map("metadata_json")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  semester      Semester      @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  courseSection CourseSection @relation(fields: [courseSectionId], references: [id], onDelete: Restrict)
+  lecturer      Lecturer?     @relation(fields: [lecturerId], references: [id], onDelete: SetNull)
+  department    Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  room          Room?         @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  importBatch   ImportBatch?  @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+
+  @@unique([semesterId, businessKey], map: "uq_teaching_assignments_sem_bkey")
+  @@index([semesterId, lecturerId], map: "ix_ta_semester_lecturer")
+  @@index([semesterId, departmentId], map: "ix_ta_semester_dept")
+  @@map("teaching_assignments")
+}
+
+model ImportBatch {
+  id             String    @id @default(uuid()) @db.Uuid
+  semesterId     String    @map("semester_id") @db.Uuid
+  fileName       String    @map("file_name") @db.VarChar(255)
+  fileHash       String    @map("file_hash") @db.VarChar(64)
+  fileSizeBytes  Int       @map("file_size_bytes")
+  parserVersion  String    @map("parser_version") @db.VarChar(32)
+  status         String    @db.VarChar(32)
+  previewVersion Int       @default(1) @map("preview_version")
+  uploadedById   String    @map("uploaded_by_id") @db.Uuid
+  approvedById   String?   @map("approved_by_id") @db.Uuid
+  approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
+  appliedAt      DateTime? @map("applied_at") @db.Timestamptz(6)
+  rolledBackAt   DateTime? @map("rolled_back_at") @db.Timestamptz(6)
+  summaryJson    Json      @default("{}") @map("summary_json")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  semester    Semester                    @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  uploadedBy  User                        @relation("ImportUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  approvedBy  User?                       @relation("ImportApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  rows        ImportRow[]
+  lineages    ImportLineage[]
+  issues      ImportReconciliationIssue[]
+  assignments TeachingAssignment[]
+
+  @@index([semesterId, fileHash], map: "ix_import_batches_sem_hash")
+  @@map("import_batches")
+}
+
+model ImportRow {
+  id             String   @id @default(uuid()) @db.Uuid
+  batchId        String   @map("batch_id") @db.Uuid
+  sourceSheet    String   @map("source_sheet") @db.VarChar(32)
+  sourceRow      Int      @map("source_row")
+  isHidden       Boolean  @default(false) @map("is_hidden")
+  businessKey    String?  @map("business_key") @db.VarChar(512)
+  classification String   @db.VarChar(48)
+  normalizedJson Json     @default("{}") @map("normalized_json")
+  diffJson       Json?    @map("diff_json")
+  issuesJson     Json     @default("[]") @map("issues_json")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId, classification], map: "ix_import_rows_batch_class")
+  @@index([batchId, businessKey], map: "ix_import_rows_batch_bkey")
+  @@map("import_rows")
+}
+
+model ImportLineage {
+  id                String   @id @default(uuid()) @db.Uuid
+  batchId           String   @map("batch_id") @db.Uuid
+  entityType        String   @map("entity_type") @db.VarChar(48)
+  entityId          String   @map("entity_id") @db.Uuid
+  action            String   @db.VarChar(32)
+  previousStateJson Json?    @map("previous_state_json")
+  newStateJson      Json?    @map("new_state_json")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId], map: "ix_import_lineage_batch")
+  @@map("import_lineage")
+}
+
+model ImportReconciliationIssue {
+  id          String   @id @default(uuid()) @db.Uuid
+  batchId     String   @map("batch_id") @db.Uuid
+  issueType   String   @map("issue_type") @db.VarChar(48)
+  severity    String   @db.VarChar(16)
+  sourceSheet String   @map("source_sheet") @db.VarChar(32)
+  sourceRow   Int?     @map("source_row")
+  businessKey String?  @map("business_key") @db.VarChar(512)
+  message     String   @db.Text
+  detailsJson Json?    @map("details_json")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId, issueType], map: "ix_import_issues_batch_type")
+  @@map("import_reconciliation_issues")
 }

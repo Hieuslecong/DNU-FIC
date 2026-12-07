@@ -5,6 +5,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 
 export const SESSION_COOKIE_NAME = "dnu_fic_session";
+const DEV_FALLBACK_SECRET = "dev-only-insecure-secret-key-do-not-use-in-prod-8f4b2a9e";
 
 export const RoleCode = {
   TECH_ADMIN: "TECH_ADMIN",
@@ -24,8 +25,14 @@ export const ScopeType = {
 } as const;
 
 function getSecretKey(): Uint8Array {
-  const secret = process.env.AUTH_SECRET ?? "dev-only-insecure-secret-key-do-not-use-in-prod-8f4b2a9e";
-  return new TextEncoder().encode(secret);
+  const secret = process.env.AUTH_SECRET;
+  if (process.env.NODE_ENV === "production") {
+    if (!secret || secret.length < 32 || secret === DEV_FALLBACK_SECRET) {
+      throw new Error("AUTH_SECRET must be set to a strong >=32-char secret in production.");
+    }
+    return new TextEncoder().encode(secret);
+  }
+  return new TextEncoder().encode(secret ?? DEV_FALLBACK_SECRET);
 }
 
 export function hashPassword(password: string): string {
@@ -44,24 +51,83 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(derived, expected);
 }
 
-export async function signAccessToken(userId: string, roles: string[]): Promise<string> {
-  const ttl = Number(process.env.ACCESS_TOKEN_TTL_SECONDS ?? "28800");
+export function getAccessTokenTtlSeconds(): number {
+  const raw = Number(process.env.ACCESS_TOKEN_TTL_SECONDS ?? "28800");
+  return Number.isFinite(raw) && raw > 0 ? raw : 28800;
+}
+
+export async function signAccessToken(
+  userId: string,
+  roles: string[],
+  jti: string,
+  ttlSeconds = getAccessTokenTtlSeconds()
+): Promise<string> {
   return new SignJWT({ sub: userId, roles })
     .setProtectedHeader({ alg: "HS256" })
+    .setJti(jti)
     .setIssuedAt()
-    .setExpirationTime(`${ttl}s`)
+    .setExpirationTime(`${ttlSeconds}s`)
     .sign(getSecretKey());
 }
 
-export async function verifyAccessToken(token: string): Promise<{ sub: string; roles: string[] } | null> {
+export async function verifyAccessToken(
+  token: string
+): Promise<{ sub: string; jti: string; roles: string[] } | null> {
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
-    if (typeof payload.sub !== "string") return null;
+    if (typeof payload.sub !== "string" || typeof payload.jti !== "string") return null;
     const roles = Array.isArray(payload.roles) ? payload.roles.map(String) : [];
-    return { sub: payload.sub, roles };
+    return { sub: payload.sub, jti: payload.jti, roles };
   } catch {
     return null;
   }
+}
+
+export function extractTokenFromRequest(req: NextRequest): { token: string | undefined; authMethod: "bearer" | "cookie" } {
+  const authHeader = req.headers.get("authorization");
+  if (authHeader?.startsWith("Bearer ")) {
+    return { token: authHeader.slice(7).trim(), authMethod: "bearer" };
+  }
+  return { token: req.cookies.get(SESSION_COOKIE_NAME)?.value, authMethod: "cookie" };
+}
+
+/**
+ * Verifies same-origin for cookie-authenticated mutating requests (CSRF mitigation).
+ * Requests authenticated via Authorization: Bearer are exempt from browser CSRF checks.
+ */
+export function verifyCsrfOrigin(req: NextRequest): boolean {
+  const method = req.method.toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+    return true;
+  }
+
+  const authHeader = req.headers.get("authorization");
+  if (authHeader?.startsWith("Bearer ")) {
+    return true;
+  }
+
+  const expectedHost = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").toLowerCase();
+  if (!expectedHost) return false;
+
+  const origin = req.headers.get("origin");
+  if (origin) {
+    try {
+      return new URL(origin).host.toLowerCase() === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+
+  const referer = req.headers.get("referer");
+  if (referer) {
+    try {
+      return new URL(referer).host.toLowerCase() === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
 }
 
 export interface AuthContext {
@@ -73,6 +139,9 @@ export interface AuthContext {
     isSynthetic: boolean;
     lecturerId: string | null;
   };
+  sessionId: string;
+  jti: string;
+  authMethod: "bearer" | "cookie";
   roles: Set<string>;
   scopes: {
     roleCode: string;
@@ -88,13 +157,11 @@ export interface AuthContext {
 
 export async function getAuthContext(req?: NextRequest): Promise<AuthContext | null> {
   let token: string | undefined;
+  let authMethod: "bearer" | "cookie" = "cookie";
   if (req) {
-    const authHeader = req.headers.get("authorization");
-    if (authHeader?.startsWith("Bearer ")) {
-      token = authHeader.slice(7).trim();
-    } else {
-      token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
-    }
+    const extracted = extractTokenFromRequest(req);
+    token = extracted.token;
+    authMethod = extracted.authMethod;
   } else {
     const cookieStore = await cookies();
     token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
@@ -104,20 +171,34 @@ export async function getAuthContext(req?: NextRequest): Promise<AuthContext | n
   const verified = await verifyAccessToken(token);
   if (!verified) return null;
 
-  const dbUser = await prisma.user.findUnique({
-    where: { id: verified.sub },
+  const session = await prisma.userSession.findUnique({
+    where: { jti: verified.jti },
     include: {
-      scopes: {
+      user: {
         include: {
-          role: true,
-          department: true,
+          scopes: {
+            include: {
+              role: true,
+              department: true,
+            },
+          },
         },
       },
     },
   });
 
-  if (!dbUser || !dbUser.isActive) return null;
+  if (
+    !session ||
+    session.userId !== verified.sub ||
+    session.revokedAt !== null ||
+    session.expiresAt <= new Date() ||
+    !session.user ||
+    !session.user.isActive
+  ) {
+    return null;
+  }
 
+  const dbUser = session.user;
   const scopes = dbUser.scopes.map((s) => ({
     roleCode: s.role.code,
     roleName: s.role.name,
@@ -137,6 +218,9 @@ export async function getAuthContext(req?: NextRequest): Promise<AuthContext | n
       isSynthetic: dbUser.isSynthetic,
       lecturerId: dbUser.lecturerId,
     },
+    sessionId: session.id,
+    jti: session.jti,
+    authMethod,
     roles,
     scopes,
     hasAnyRole(allowed: string[]) {

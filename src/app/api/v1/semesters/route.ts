@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getAuthContext, jsonError, recordAuditLog, RoleCode } from "@/lib/auth";
+import { getAuthContext, jsonError, recordAuditLog, RoleCode, verifyCsrfOrigin } from "@/lib/auth";
 
 const createSemesterSchema = z
   .object({
@@ -47,6 +47,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") ?? crypto.randomUUID();
+  if (!verifyCsrfOrigin(req)) {
+    return jsonError(403, "CSRF_ORIGIN_MISMATCH", "Yêu cầu không hợp lệ về nguồn gốc (CSRF).", requestId);
+  }
   const auth = await getAuthContext(req);
   if (!auth) {
     return jsonError(401, "UNAUTHORIZED", "Yêu cầu đăng nhập.", requestId);

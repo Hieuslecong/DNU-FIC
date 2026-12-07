@@ -9,8 +9,8 @@ import {
   ErrorState,
   ForbiddenState,
   LoadingSkeleton,
-  PolicyPendingNotice,
 } from "@/components/StateViews";
+import { ImportWizardTab } from "@/components/ImportWizardTab";
 
 interface AcademicWeek {
   id: string;
@@ -75,7 +75,7 @@ export default function SettingsPage() {
             tab === "import" ? "border-[#12365A] text-[#12365A]" : "border-transparent text-[#59697D]"
           }`}
         >
-          Import TKB (Stage 2)
+          Nhập thời khóa biểu
         </button>
         <button
           type="button"
@@ -138,13 +138,7 @@ export default function SettingsPage() {
         </div>
       ) : null}
 
-      {tab === "import" ? (
-        <PolicyPendingNotice
-          decisionIds={["D01", "D03"]}
-          title="Wizard Import 4 bước (Stage 2)"
-          description="Sẽ kích hoạt ở Stage 2 với ExcelJS: đọc đủ 47 cột (bao gồm dòng ẩn), đối chiếu sheet phụ K20, staging diff, quarantine mã trống và rollback bù trừ."
-        />
-      ) : null}
+      {tab === "import" ? <ImportWizardTab /> : null}
 
       {tab === "audit" ? (
         !canAudit ? (

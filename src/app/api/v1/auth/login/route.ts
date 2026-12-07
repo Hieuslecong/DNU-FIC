@@ -3,12 +3,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import {
+  getAccessTokenTtlSeconds,
   jsonError,
   recordAuditLog,
   SESSION_COOKIE_NAME,
   signAccessToken,
   verifyPassword,
 } from "@/lib/auth";
+import {
+  checkLoginRateLimit,
+  clearLoginFailures,
+  getClientIp,
+  makeLoginRateKey,
+  recordLoginFailure,
+} from "@/lib/rate-limit";
 
 const loginSchema = z.object({
   username: z.string().trim().min(1).max(64),
@@ -29,6 +37,21 @@ export async function POST(req: NextRequest) {
     return jsonError(422, "VALIDATION_ERROR", "Dữ liệu đăng nhập không hợp lệ.", requestId, parsed.error.flatten());
   }
 
+  const clientIp = getClientIp(req);
+  const rateKey = makeLoginRateKey(parsed.data.username, clientIp);
+  const limitStatus = checkLoginRateLimit(rateKey);
+  if (!limitStatus.allowed) {
+    const res = jsonError(
+      429,
+      "RATE_LIMITED",
+      "Quá nhiều lần đăng nhập thất bại. Vui lòng thử lại sau.",
+      requestId,
+      { retry_after_seconds: limitStatus.retryAfterSeconds }
+    );
+    res.headers.set("Retry-After", String(limitStatus.retryAfterSeconds));
+    return res;
+  }
+
   const user = await prisma.user.findUnique({
     where: { username: parsed.data.username },
     include: {
@@ -42,11 +65,40 @@ export async function POST(req: NextRequest) {
   });
 
   if (!user || !user.isActive || !verifyPassword(parsed.data.password, user.passwordHash)) {
+    recordLoginFailure(rateKey);
+    await recordAuditLog({
+      actorId: user?.id ?? null,
+      action: "AUTH_LOGIN_FAILED",
+      entityType: "user",
+      entityId: user?.id ?? parsed.data.username,
+      scope: "AUTH",
+      redactedAfter: {
+        username: parsed.data.username,
+        reason: !user ? "USER_NOT_FOUND" : !user.isActive ? "ACCOUNT_DISABLED" : "BAD_PASSWORD",
+      },
+      requestId,
+    });
     return jsonError(401, "INVALID_CREDENTIALS", "Tên đăng nhập hoặc mật khẩu không đúng.", requestId);
   }
 
+  clearLoginFailures(rateKey);
+
   const roles = Array.from(new Set(user.scopes.map((s) => s.role.code))).sort();
-  const token = await signAccessToken(user.id, roles);
+  const ttl = getAccessTokenTtlSeconds();
+  const jti = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + ttl * 1000);
+
+  await prisma.userSession.create({
+    data: {
+      jti,
+      userId: user.id,
+      expiresAt,
+      ipAddress: clientIp.slice(0, 64),
+      userAgent: (req.headers.get("user-agent") ?? "").slice(0, 255) || null,
+    },
+  });
+
+  const token = await signAccessToken(user.id, roles, jti, ttl);
 
   await recordAuditLog({
     actorId: user.id,
@@ -54,13 +106,14 @@ export async function POST(req: NextRequest) {
     entityType: "user",
     entityId: user.id,
     scope: "AUTH",
-    redactedAfter: { username: user.username },
+    redactedAfter: { username: user.username, jti },
     requestId,
   });
 
   const response = NextResponse.json({
     access_token: token,
     token_type: "bearer",
+    expires_in: ttl,
     user: {
       id: user.id,
       username: user.username,
@@ -85,7 +138,7 @@ export async function POST(req: NextRequest) {
     sameSite: "lax",
     path: "/",
     secure: process.env.NODE_ENV === "production",
-    maxAge: Number(process.env.ACCESS_TOKEN_TTL_SECONDS ?? "28800"),
+    maxAge: ttl,
   });
 
   return response;
