@@ -71,6 +71,60 @@ const teachingRow = z.object({
 
 const credits = z.number().min(0).max(10_000_000);
 const classId = catalogRow.shape.id;
+const curriculumCourse = z.object({
+  stt: count,
+  semester: count,
+  code: label,
+  name: label,
+  credits: z.number().min(0).max(50),
+  conditional: z.boolean(),
+  term_code: z.string().max(40).optional(),
+  prerequisite: z.string().max(200).optional(),
+}).strict();
+const curriculumProgram = z.object({
+  class_id: classId,
+  class_name: label,
+  program_id: z.number().int().positive().optional(),
+  major: z.string().max(200),
+  major_code: z.string().max(40),
+  cohort_label: z.string().max(80),
+  declared_credits: z.number().min(0).max(500).nullable(),
+  course_count: count,
+  unique_course_codes: count,
+  sum_regular_credits: z.number().min(0).max(500),
+  sum_conditional_credits: z.number().min(0).max(500),
+  courses: z.array(curriculumCourse).max(500),
+}).strict();
+const courseAnalytic = z.object({
+  code: label,
+  name: label,
+  credits: z.number().min(0).max(50),
+  semester: z.string().max(40),
+  graded_students: count,
+  failed_students: count,
+  fail_rate: percentage.nullable(),
+  retake_records: count,
+  reexam_records: count,
+  unique_affected_students: count,
+}).strict();
+const classAnalytic = z.object({
+  class_id: classId,
+  class_name: label,
+  student_count_transcript: count,
+  gpa_distribution: z.record(label, count),
+  credit_distribution: z.record(label, count),
+  course_analytics: z.array(courseAnalytic).max(500),
+  curriculum_reconciliation: z.object({
+    ctdt_unique_codes: count,
+    transcript_unique_codes: count,
+    ungraded_in_transcript_count: count,
+    ungraded_in_transcript_codes: z.array(label).max(200),
+    retake_codes_matched_ctdt: count,
+    retake_codes_outside_ctdt: z.array(label).max(200),
+    timetable_matched_ctdt_codes: z.array(label).max(500),
+    note: label,
+  }).strict(),
+}).strict();
 const coverage = z.object({
   id_lop: classId,
   years: z.array(z.string().regex(/^\d{4}-\d{4}$/)).max(30),
@@ -95,6 +149,8 @@ const modules = z.object({
     course_key_basis: z.literal("Ma_sv + Ky_hieu"),
     coverage: z.array(coverage).length(67),
     issues: z.array(z.never()).max(0).optional(),
+    curriculums: z.array(curriculumProgram).max(200).optional(),
+    analytics: z.array(classAnalytic).max(200).optional(),
   }),
   klgd: z.object({
     status: z.literal("ok"),
@@ -110,6 +166,10 @@ export type AcademicAnomaly = {
   id_lop?: number;
   count: number;
 };
+export type CurriculumCourse = z.infer<typeof curriculumCourse>;
+export type CurriculumProgram = z.infer<typeof curriculumProgram>;
+export type CourseAnalytic = z.infer<typeof courseAnalytic>;
+export type ClassAnalytic = z.infer<typeof classAnalytic>;
 
 export const summaryPayloadSchema = z.object({
   meta: z.object({

@@ -12,7 +12,19 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import type { SummaryPayload } from "@/lib/essoft-summary";
-import { rows, sum, metrics, invalidPeriods, type Row } from "@/lib/academic";
+import type { StudentAcademicDetail } from "@/lib/essoft";
+import {
+  aggregateAnalytics,
+  buildMonitoringIndicators,
+  buildStatisticalSummary,
+  classAnalytics,
+  curriculums,
+  invalidPeriods,
+  metrics,
+  rows,
+  sum,
+  type Row,
+} from "@/lib/academic";
 import "./academic.css";
 import dynamic from "next/dynamic";
 const AcademicTrends = dynamic(() => import("./AcademicTrends"), {
@@ -21,6 +33,13 @@ const AcademicTrends = dynamic(() => import("./AcademicTrends"), {
 
 type Entry = { hash: string; sourceAt: string; syncedAt: string };
 type Data = Entry & { summary: SummaryPayload; history: Entry[] };
+type StudentPayload = {
+  sourceAt: string;
+  syncedAt: string;
+  scope?: string;
+  decisionsScopedOut?: boolean;
+  details: StudentAcademicDetail[];
+};
 type Key = Exclude<keyof Row, "name" | "id" | "cohort">;
 const statuses: Key[] = [
   "active",
@@ -111,7 +130,14 @@ export default function AcademicWorkspace() {
     [dir, setDir] = useState(1),
     [rank, setRank] = useState<Key>("repeat"),
     [relative, setRelative] = useState(false);
+  const [studyView, setStudyView] = useState<"classes" | "curriculum" | "students">("classes");
+  const [studentPayload, setStudentPayload] = useState<StudentPayload | null>(null);
+  const [studentState, setStudentState] = useState<"idle" | "loading" | "ready" | "denied" | "empty">("idle");
+  const [studentQuery, setStudentQuery] = useState("");
+  const [studentStatus, setStudentStatus] = useState("");
+  const [selectedStudent, setSelectedStudent] = useState<StudentAcademicDetail | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
+  const studentFetched = useRef(false);
   function open(s: string) {
     trigger.current = document.activeElement as HTMLElement;
     setMessage("");
@@ -174,6 +200,39 @@ export default function AcademicWorkspace() {
       });
     return () => abort.abort();
   }, [hash, reload, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    if (studyView !== "students" && !detailIdCheck(panel)) return;
+    if (studentFetched.current) return;
+    studentFetched.current = true;
+    const abort = new AbortController();
+    let settled = false;
+    setStudentState("loading");
+    apiFetch<StudentPayload>("/essoft?detail=1", { signal: abort.signal, cache: "no-store" })
+      .then((res) => {
+        settled = true;
+        if (abort.signal.aborted) return;
+        setStudentPayload(res);
+        setStudentState("ready");
+      })
+      .catch((e) => {
+        if (abort.signal.aborted) return;
+        settled = true;
+        if (e instanceof ApiError && e.status === 404) setStudentState("empty");
+        else setStudentState("denied");
+      });
+    return () => {
+      if (!settled) {
+        studentFetched.current = false;
+        abort.abort();
+      }
+    };
+  }, [ready, studyView, panel]);
+
+  function detailIdCheck(value: string) {
+    return /^\d+$/.test(value);
+  }
+
   if (!data)
     return (
       <section className="ac">
@@ -248,6 +307,23 @@ export default function AcademicWorkspace() {
     .sort(compare);
   const total = sum(filtered),
     detail = all.find((r) => String(r.id) === panel);
+  const selectedIds = new Set(filtered.map((r) => r.id));
+  const scopedAnalytics = classAnalytics(snapshot).filter((a) => selectedIds.has(a.class_id));
+  const scopedCurriculums = curriculums(snapshot).filter((c) => selectedIds.has(c.class_id));
+  const aggAnalytics = scopedAnalytics.length ? aggregateAnalytics(scopedAnalytics) : null;
+  const monitoringList = buildMonitoringIndicators(filtered, date(data.sourceAt), scopedAnalytics);
+  const summaryBullets = buildStatisticalSummary(filtered, date(data.sourceAt), scopedAnalytics);
+  const visibleStudents = (studentPayload?.details ?? []).filter((st) => {
+    if (param("cohort") && st.cohort && st.cohort !== Number(param("cohort"))) return false;
+    if (param("class") && st.classId && String(st.classId) !== param("class")) return false;
+    if (detail && st.classId && st.classId !== detail.id) return false;
+    if (studentStatus && (st.status ?? "") !== studentStatus) return false;
+    if (studentQuery.trim()) {
+      const q = norm(studentQuery);
+      if (!norm(st.code).includes(q) && !norm(st.name).includes(q)) return false;
+    }
+    return true;
+  });
 
   const visible: Key[] = overview
     ? ["total", ...statuses, ...study, "missing", "mismatch"]
@@ -361,6 +437,7 @@ export default function AcademicWorkspace() {
             .filter(Boolean)
             .join(" · "),
           data!.hash,
+          { includeMonitoring: true, students: visibleStudents },
         );
       } else {
         const res = await apiFetch<{ valid: boolean; stale: boolean }>(
@@ -580,73 +657,284 @@ export default function AcademicWorkspace() {
           )}
           {tab === "study" && (
             <>
-              <div className="ac-kpis">
-                {study.map((k) => (
-                  <button
-                    key={k}
-                    onClick={() => setRank(k)}
-                    aria-pressed={k === rank}
-                  >
-                    {label(k)}
-                    <strong>{fmt(total[k])}</strong>
-                  </button>
-                ))}
-                <div>
-                  Tổng lượt
-                  <strong>
-                    {total.repeat == null || total.resit == null
-                      ? "N/A"
-                      : fmt(total.repeat + total.resit)}
-                  </strong>
-                </div>
-                <div>
-                  SV duy nhất
-                  <strong title="Thiếu định danh liên lớp">N/A</strong>
-                </div>
+              <div className="ac-tools" role="group" aria-label="Phân hệ học vụ">
+                <button
+                  aria-pressed={studyView === "classes"}
+                  onClick={() => setStudyView("classes")}
+                >
+                  Lớp &amp; chỉ báo ({monitoringList.length})
+                </button>
+                <button
+                  aria-pressed={studyView === "curriculum"}
+                  onClick={() => setStudyView("curriculum")}
+                >
+                  Học phần &amp; CTĐT ({aggAnalytics?.courses.length ?? 0})
+                </button>
+                <button
+                  aria-pressed={studyView === "students"}
+                  onClick={() => setStudyView("students")}
+                >
+                  Sinh viên ({studentPayload?.details.length ?? "Chờ duyệt"})
+                </button>
               </div>
-              <div className="ac-box">
-                <header>
-                  <h2>10 lớp có {label(rank).toLowerCase()} cao nhất</h2>
-                  <select
-                    name="academic-rank"
-                    aria-label="Chỉ số xếp thứ tự"
-                    value={rank}
-                    onChange={(e) => setRank(e.target.value as Key)}
-                  >
+              {studyView === "classes" && (
+                <>
+                  <div className="ac-kpis">
                     {study.map((k) => (
-                      <option key={k} value={k}>
-                        {metric(k).label}
-                      </option>
+                      <button
+                        key={k}
+                        onClick={() => setRank(k)}
+                        aria-pressed={k === rank}
+                      >
+                        {label(k)}
+                        <strong>{fmt(total[k])}</strong>
+                      </button>
                     ))}
-                  </select>
-                </header>
-                {!ranking.length && <p>Không có số liệu cho chỉ số này.</p>}
-                {ranking.map((r) => (
-                  <button
-                    className="ac-plot"
-                    key={r.id}
-                    onClick={() => open(String(r.id))}
-                  >
-                    <span>{r.name}</span>
-                    <span className="ac-bar">
-                      <span
-                        className="active"
-                        style={{
-                          width:
-                            (100 * Number(r[rank])) /
-                              (Number(ranking[0][rank]) || 1) +
-                            "%",
-                        }}
-                      />
-                    </span>
-                    <b>{fmt(r[rank])}</b>
-                  </button>
-                ))}
-                <small>
-                  Đơn vị tính theo {metric(rank).unit}. Các lớp thiếu dữ liệu
-                  được tách khỏi biểu đồ.
-                </small>
-              </div>
+                    <div>
+                      Tổng lượt
+                      <strong>
+                        {total.repeat == null || total.resit == null
+                          ? "N/A"
+                          : fmt(total.repeat + total.resit)}
+                      </strong>
+                    </div>
+                    <div>
+                      SV duy nhất
+                      <strong title="Thiếu định danh liên lớp khi chưa đồng bộ bảng điểm toàn bộ lớp">
+                        {aggAnalytics ? `Theo môn (tối đa ${Math.max(0, ...aggAnalytics.courses.map((c) => c.unique_affected_students))})` : "N/A"}
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="ac-box">
+                    <header>
+                      <h2>10 lớp có {label(rank).toLowerCase()} cao nhất</h2>
+                      <select
+                        name="academic-rank"
+                        aria-label="Chỉ số xếp thứ tự"
+                        value={rank}
+                        onChange={(e) => setRank(e.target.value as Key)}
+                      >
+                        {study.map((k) => (
+                          <option key={k} value={k}>
+                            {metric(k).label}
+                          </option>
+                        ))}
+                      </select>
+                    </header>
+                    {!ranking.length && <p>Không có số liệu cho chỉ số này.</p>}
+                    {ranking.map((r) => (
+                      <button
+                        className="ac-plot"
+                        key={r.id}
+                        onClick={() => open(String(r.id))}
+                      >
+                        <span>{r.name}</span>
+                        <span className="ac-bar">
+                          <span
+                            className="active"
+                            style={{
+                              width:
+                                (100 * Number(r[rank])) /
+                                  (Number(ranking[0][rank]) || 1) +
+                                "%",
+                            }}
+                          />
+                        </span>
+                        <b>{fmt(r[rank])}</b>
+                      </button>
+                    ))}
+                    <small>
+                      Đơn vị tính theo {metric(rank).unit}. Các lớp thiếu dữ liệu
+                      được tách khỏi biểu đồ.
+                    </small>
+                  </div>
+                  <div className="ac-box">
+                    <header>
+                      <h2>
+                        Danh sách chỉ báo cần kiểm tra <small>· {monitoringList.length} mục</small>
+                      </h2>
+                      <small>Không phải cảnh báo học vụ chính thức</small>
+                    </header>
+                    {!monitoringList.length ? (
+                      <p className="ac-note">Không có chỉ báo phát sinh trong phạm vi lọc.</p>
+                    ) : (
+                      <div className="ac-scroll" tabIndex={0} role="region" aria-label="Bảng chỉ báo cần kiểm tra">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Đối tượng</th>
+                              <th>Khóa</th>
+                              <th>Nhãn</th>
+                              <th>Vấn đề</th>
+                              <th>Chỉ số</th>
+                              <th>Nguồn</th>
+                              <th>Xác minh</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {monitoringList.slice(0, 60).map((ind, idx) => (
+                              <tr key={idx}>
+                                <th scope="row">{ind.target}</th>
+                                <td>{ind.cohort ? `K${ind.cohort}` : "—"}</td>
+                                <td>{ind.label}</td>
+                                <td className="text-left">{ind.issue}</td>
+                                <td className="text-left">{ind.metric}</td>
+                                <td>{ind.source}</td>
+                                <td>{ind.verificationStatus}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+              {studyView === "curriculum" && (
+                <div className="ac-box">
+                  <header>
+                    <h2>
+                      Học phần, CTĐT &amp; Đối soát TKB{" "}
+                      <small>
+                        · {scopedCurriculums.length} CTĐT · {aggAnalytics?.courses.length ?? 0} học phần
+                      </small>
+                    </h2>
+                  </header>
+                  {!aggAnalytics && !scopedCurriculums.length ? (
+                    <p className="ac-note">
+                      Snapshot hiện tại chỉ chứa dữ liệu tổng hợp cấp lớp. Chạy collector Web mở rộng (CTĐT + bảng điểm + TKB) để hiển thị phân tích theo học phần.
+                    </p>
+                  ) : (
+                    <>
+                      {aggAnalytics && (
+                        <div className="ac-scroll" tabIndex={0} role="region" aria-label="Bảng phân tích học phần">
+                          <table>
+                            <thead>
+                              <tr>
+                                <th>Mã HP</th>
+                                <th>Tên học phần</th>
+                                <th>TC</th>
+                                <th>Đã có điểm</th>
+                                <th>Chưa đạt</th>
+                                <th>Tỷ lệ chưa đạt</th>
+                                <th>Bản ghi HL</th>
+                                <th>Lượt TL</th>
+                                <th>SV duy nhất</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {aggAnalytics.courses.map((c) => (
+                                <tr key={c.code}>
+                                  <th scope="row">{c.code}</th>
+                                  <td className="text-left">{c.name}</td>
+                                  <td>{c.credits}</td>
+                                  <td>{fmt(c.graded_students)}</td>
+                                  <td>{fmt(c.failed_students)}</td>
+                                  <td>{c.fail_rate == null ? "N/A" : `${c.fail_rate}%`}</td>
+                                  <td>{fmt(c.retake_records)}</td>
+                                  <td>{fmt(c.reexam_records)}</td>
+                                  <td>{fmt(c.unique_affected_students)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                      {scopedCurriculums.map((prog) => (
+                        <div key={prog.class_id} className="ac-note">
+                          <strong>{prog.class_name}</strong> · Ngành {prog.major} ({prog.major_code}) · Tín chỉ công bố:{" "}
+                          {fmt(prog.declared_credits)} (Chuẩn: {prog.sum_regular_credits}, Điều kiện #: {prog.sum_conditional_credits}) ·{" "}
+                          {prog.course_count} dòng ({prog.unique_course_codes} mã duy nhất). Tổng tín chỉ CTĐT chưa đủ căn cứ xác nhận tốt nghiệp nếu chưa kiểm chứng quy chế.
+                        </div>
+                      ))}
+                      {aggAnalytics?.reconciliations.map((rec, idx) => (
+                        <div key={idx} className="ac-note">
+                          Đối soát CTĐT ↔ Bảng điểm ↔ TKB: {rec.ctdt_unique_codes} mã CTĐT · {rec.transcript_unique_codes} mã đã có trên bảng điểm ·{" "}
+                          {rec.retake_codes_matched_ctdt} mã học lại khớp CTĐT · {rec.timetable_matched_ctdt_codes.length} mã khớp TKB kỳ đồng bộ · {rec.note}
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
+              {studyView === "students" && (
+                <div className="ac-box">
+                  <header>
+                    <h2>Tra cứu sinh viên (Theo phạm vi cấp quyền)</h2>
+                  </header>
+                  {studentState === "loading" && <p className="ac-note">Đang kiểm tra dữ liệu cá nhân được cấp quyền…</p>}
+                  {(studentState === "denied" || studentState === "empty") && (
+                    <p className="ac-note">
+                      Hồ sơ từng sinh viên đang tạm đóng (cần phê duyệt quyền xử lý dữ liệu cá nhân ESSOFT_READ_APPROVED / dữ liệu đã đồng bộ).
+                      Quyết định học vụ chi tiết toàn hệ thống cũng tạm đóng cho tới khi xác minh bộ lọc Khoa CNTT.
+                    </p>
+                  )}
+                  {studentState === "ready" && (
+                    <>
+                      <div className="ac-tools ac-note">
+                        <input
+                          type="search"
+                          aria-label="Tìm sinh viên"
+                          placeholder="Tìm mã SV hoặc họ tên…"
+                          value={studentQuery}
+                          onChange={(e) => setStudentQuery(e.target.value)}
+                        />
+                        <select
+                          aria-label="Trạng thái sinh viên"
+                          value={studentStatus}
+                          onChange={(e) => setStudentStatus(e.target.value)}
+                        >
+                          <option value="">Tất cả trạng thái</option>
+                          {[...new Set((studentPayload?.details ?? []).map((s) => s.status).filter(Boolean))].map((st) => (
+                            <option key={st} value={st!}>{st}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="ac-scroll" tabIndex={0} role="region" aria-label="Danh sách sinh viên">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Mã SV</th>
+                              <th>Họ tên</th>
+                              <th>Lớp</th>
+                              <th>Trạng thái</th>
+                              <th>TBCTL H4</th>
+                              <th>TC TL</th>
+                              <th>Học lại</th>
+                              <th>Thi lại</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {visibleStudents.map((st) => (
+                              <tr key={st.code}>
+                                <th scope="row">
+                                  <button onClick={() => setSelectedStudent(st)}>{st.code}</button>
+                                </th>
+                                <td className="text-left">{st.name}</td>
+                                <td>{st.className ?? "—"}</td>
+                                <td>{st.status ?? "Chưa khả dụng"}</td>
+                                <td>{st.gpaCumulative4 ?? "N/A"}</td>
+                                <td>{st.creditsAccumulated ?? "N/A"}</td>
+                                <td>{st.retakeCount ?? "N/A"}</td>
+                                <td>{st.reexamCount ?? "N/A"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      {selectedStudent && (
+                        <div className="ac-note">
+                          <strong>Hồ sơ {selectedStudent.code} — {selectedStudent.name}</strong> · TBCTL H4: {selectedStudent.gpaCumulative4 ?? "N/A"} · TC TL:{" "}
+                          {selectedStudent.creditsAccumulated ?? "N/A"} · HP nợ: {selectedStudent.failedCoursesCount ?? "N/A"} · Quyết định học vụ chi tiết: Tạm đóng chờ bộ lọc Khoa CNTT.
+                          {selectedStudent.grades && selectedStudent.grades.length > 0 && (
+                            <span> · Đã ghi nhận {selectedStudent.grades.length} học phần có điểm.</span>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
             </>
           )}
           <div className="ac-box">
@@ -846,6 +1134,26 @@ export default function AcademicWorkspace() {
                 lượt thi lại · {fmt(total.debt)} TC nợ tạm tính ·{" "}
                 {fmt(total.decisions)} quyết định có kỳ
               </button>
+              <div className="ac-box">
+                <header>
+                  <h2>Tóm tắt thống kê tự động</h2>
+                  <small>Quy tắc xác định · Không ML (ML_NOT_READY)</small>
+                </header>
+                <ul className="ac-note">
+                  {summaryBullets.map((line, idx) => (
+                    <li key={idx}>• {line}</li>
+                  ))}
+                </ul>
+                {aggAnalytics && (
+                  <div className="ac-note">
+                    <strong>Phân bố GPA tích lũy (cắt ngang): </strong>
+                    {aggAnalytics.gpaDistribution.map((b) => `${b.label}: ${b.count}`).join(" · ")}
+                    <br />
+                    <strong>Phân bố tín chỉ tích lũy: </strong>
+                    {aggAnalytics.creditDistribution.map((b) => `${b.label}: ${b.count}`).join(" · ")}
+                  </div>
+                )}
+              </div>
             </>
           )}
           <button
@@ -912,6 +1220,45 @@ export default function AcademicWorkspace() {
                 Bản tổng hợp không lưu tên, mã hoặc kết quả từng sinh viên. Tín
                 chỉ nợ và vượt ngưỡng là tạm tính.
               </small>
+              {(() => {
+                const classCtdt = scopedCurriculums.find((c) => c.class_id === detail.id);
+                const classAn = scopedAnalytics.find((a) => a.class_id === detail.id);
+                return (
+                  <>
+                    {classCtdt && (
+                      <>
+                        <h2>CTĐT · {classCtdt.major} ({classCtdt.major_code})</h2>
+                        <p>
+                          Tín chỉ công bố: {fmt(classCtdt.declared_credits)} (Chuẩn {classCtdt.sum_regular_credits} + Điều kiện # {classCtdt.sum_conditional_credits}) ·{" "}
+                          {classCtdt.course_count} học phần ({classCtdt.unique_course_codes} mã duy nhất). Chưa đủ căn cứ xác nhận tốt nghiệp nếu chưa kiểm chứng quy chế.
+                        </p>
+                      </>
+                    )}
+                    {classAn && (
+                      <>
+                        <h2>Phân bố bảng điểm &amp; TKB lớp</h2>
+                        <p>
+                          GPA: {Object.entries(classAn.gpa_distribution).map(([k, v]) => `${k}: ${v}`).join(" · ")}
+                        </p>
+                        <p>
+                          Khớp TKB: {classAn.curriculum_reconciliation.timetable_matched_ctdt_codes.length} mã ·{" "}
+                          {classAn.curriculum_reconciliation.note}
+                        </p>
+                      </>
+                    )}
+                    <h2>Sinh viên lớp {detail.name}</h2>
+                    {studentState === "ready" ? (
+                      visibleStudents.length ? (
+                        <p>{visibleStudents.length} sinh viên trong phạm vi được cấp quyền.</p>
+                      ) : (
+                        <p>Chưa có danh sách sinh viên chi tiết cho lớp này trong scope hiện tại.</p>
+                      )
+                    ) : (
+                      <p>Tạm đóng (cần phê duyệt ESSOFT_READ_APPROVED). Chi tiết quyết định toàn hệ thống tạm đóng khi chưa có bộ lọc Khoa CNTT.</p>
+                    )}
+                  </>
+                );
+              })()}
             </>
           )}
           {panel === "quality" && (

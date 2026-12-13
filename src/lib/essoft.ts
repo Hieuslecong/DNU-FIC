@@ -6,6 +6,45 @@ const label = z.string().trim().min(1).max(200);
 const approval = "DC-05";
 export const roster = z.array(z.object({ code: label, name: label }).strict());
 
+export const studentCourseGradeSchema = z.object({
+  code: z.string().max(40),
+  name: label,
+  semester: z.string().max(20).optional(),
+  credits: z.number().min(0).max(50).nullable().optional(),
+  h10: z.number().min(0).max(10).nullable().optional(),
+  letter: z.string().max(10).nullable().optional(),
+  h4: z.number().min(0).max(4).nullable().optional(),
+}).strict();
+
+export const studentAcademicDetailSchema = z.object({
+  code: label,
+  name: label,
+  classId: z.number().int().positive().optional(),
+  className: z.string().max(200).optional(),
+  cohort: z.number().int().min(15).max(20).optional(),
+  status: z.string().max(80).optional(),
+  gpaSemester4: z.number().min(0).max(4).nullable().optional(),
+  gpaCumulative4: z.number().min(0).max(4).nullable().optional(),
+  gpaSemester10: z.number().min(0).max(10).nullable().optional(),
+  academicRank: z.string().max(80).nullable().optional(),
+  creditsAccumulated: z.number().min(0).max(500).nullable().optional(),
+  creditsCompleted: z.number().min(0).max(500).nullable().optional(),
+  failedCoursesCount: z.number().int().min(0).max(200).nullable().optional(),
+  retakeCount: z.number().int().min(0).max(200).nullable().optional(),
+  reexamCount: z.number().int().min(0).max(200).nullable().optional(),
+  conductScore: z.number().min(0).max(100).nullable().optional(),
+  grades: z.array(studentCourseGradeSchema).max(300).optional(),
+}).strict();
+
+export type StudentAcademicDetail = z.infer<typeof studentAcademicDetailSchema>;
+
+export function parseStudentDetails(raw: unknown): StudentAcademicDetail[] {
+  const arr = z.array(studentAcademicDetailSchema).safeParse(raw);
+  if (arr.success) return arr.data;
+  const basic = roster.parse(raw);
+  return basic.map(item => ({ code: item.code, name: item.name }));
+}
+
 export function pilot(env: NodeJS.ProcessEnv) {
   if (env.ESSOFT_READ_APPROVED !== approval) throw Error("Read disabled");
   const faculty = id.parse(Number(env.ESSOFT_FACULTY_ID));

@@ -54,7 +54,10 @@ test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headles
       await page.waitForURL("**/dashboard");
       await expect(page.getByRole("heading", { name: "Tổng quan điều hành khoa" })).toBeVisible();
       const semSelect = page.getByLabel("Chọn học kỳ");
-      const stage3Option = await semSelect.locator("option", { hasText: "HK2_STAGE3_TEST" }).first().getAttribute("value").catch(() => null);
+      const matchingSem = semSelect.locator("option", { hasText: "HK2_STAGE3_TEST" });
+      const stage3Option = (await matchingSem.count()) > 0
+        ? await matchingSem.getAttribute("value")
+        : null;
       if (stage3Option) {
         await semSelect.selectOption(stage3Option);
       }

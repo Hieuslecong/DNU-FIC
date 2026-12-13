@@ -1,4 +1,4 @@
-import type { SummaryPayload } from "./essoft-summary";
+import type { ClassAnalytic, CourseAnalytic, CurriculumProgram, SummaryPayload } from "./essoft-summary";
 
 type AcademicKey = "repeat" | "resit" | "risk" | "debt";
 type CountKey = "total" | "active" | "leave" | "withdrawn" | "drop" | "graduated" | "other" | "missing" | "mismatch" | "decisions";
@@ -103,3 +103,217 @@ export const metrics = [
   metric("decisions", "Quyết định có kỳ", "lượt", "QLSV · decision_timeline",
     "Cộng số quyết định theo kỳ hợp lệ", "Không phản ánh biến động ròng sĩ số", "Đối chiếu tổng theo năm, kỳ, loại"),
 ];
+
+export function curriculums(payload: SummaryPayload): CurriculumProgram[] {
+  const raw = data(payload.extended_modules?.nhapdiem).curriculums;
+  return Array.isArray(raw) ? raw as CurriculumProgram[] : [];
+}
+
+export function classAnalytics(payload: SummaryPayload): ClassAnalytic[] {
+  const raw = data(payload.extended_modules?.nhapdiem).analytics;
+  return Array.isArray(raw) ? raw as ClassAnalytic[] : [];
+}
+
+export type AggregatedAnalytics = {
+  classCount: number;
+  studentCountTranscript: number;
+  gpaDistribution: Array<{ label: string; count: number }>;
+  creditDistribution: Array<{ label: string; count: number }>;
+  courses: Array<CourseAnalytic & { classCount: number }>;
+  reconciliations: ClassAnalytic["curriculum_reconciliation"][];
+};
+
+const GPA_ORDER = ["3.60–4.00 (Xuất sắc)", "3.20–3.59 (Giỏi)", "2.50–3.19 (Khá)", "2.00–2.49 (Trung bình)", "<2.00 (Yếu/Kém)", "Chưa có GPA"];
+const CREDIT_ORDER = ["120+ TC", "90–119 TC", "60–89 TC", "30–59 TC", "0–29 TC", "Chưa có TC TL"];
+
+function sortDistribution(map: Map<string, number>, order: string[]) {
+  return [...map.entries()]
+    .sort((a, b) => {
+      const ia = order.indexOf(a[0]);
+      const ib = order.indexOf(b[0]);
+      if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      return a[0].localeCompare(b[0], "vi");
+    })
+    .map(([label, count]) => ({ label, count }));
+}
+
+export function aggregateAnalytics(items: ClassAnalytic[]): AggregatedAnalytics {
+  const gpa = new Map<string, number>();
+  const credit = new Map<string, number>();
+  const courseMap = new Map<string, CourseAnalytic & { classCount: number }>();
+  let students = 0;
+
+  for (const item of items) {
+    students += item.student_count_transcript;
+    for (const [k, v] of Object.entries(item.gpa_distribution)) {
+      gpa.set(k, (gpa.get(k) ?? 0) + v);
+    }
+    for (const [k, v] of Object.entries(item.credit_distribution)) {
+      credit.set(k, (credit.get(k) ?? 0) + v);
+    }
+    for (const c of item.course_analytics) {
+      const prev = courseMap.get(c.code);
+      if (!prev) {
+        courseMap.set(c.code, { ...c, classCount: 1 });
+      } else {
+        const graded = prev.graded_students + c.graded_students;
+        const failed = prev.failed_students + c.failed_students;
+        prev.graded_students = graded;
+        prev.failed_students = failed;
+        prev.fail_rate = graded ? Math.round((10000 * failed) / graded) / 100 : null;
+        prev.retake_records += c.retake_records;
+        prev.reexam_records += c.reexam_records;
+        prev.unique_affected_students += c.unique_affected_students;
+        prev.classCount += 1;
+      }
+    }
+  }
+
+  const courses = [...courseMap.values()].sort(
+    (a, b) => (b.retake_records + b.reexam_records) - (a.retake_records + a.reexam_records) ||
+      b.failed_students - a.failed_students ||
+      a.code.localeCompare(b.code),
+  );
+
+  return {
+    classCount: items.length,
+    studentCountTranscript: students,
+    gpaDistribution: sortDistribution(gpa, GPA_ORDER),
+    creditDistribution: sortDistribution(credit, CREDIT_ORDER),
+    courses,
+    reconciliations: items.map(i => i.curriculum_reconciliation),
+  };
+}
+
+export type MonitoringIndicator = {
+  target: string;
+  cohort: number;
+  issue: string;
+  metric: string;
+  source: string;
+  observedAt: string;
+  verificationStatus: "VERIFIED" | "PROVISIONAL";
+  label: "Chỉ báo cần kiểm tra";
+};
+
+export function buildMonitoringIndicators(input: Row[], observedAt: string, analytics: ClassAnalytic[] = []): MonitoringIndicator[] {
+  const indicators: MonitoringIndicator[] = [];
+  const cohortById = new Map(input.map(r => [r.id, r.cohort]));
+  for (const r of input) {
+    if (r.mismatch > 0) {
+      indicators.push({
+        target: r.name,
+        cohort: r.cohort,
+        issue: "Sai lệch dữ liệu giữa QLSV và Nhập điểm",
+        metric: `Tổng=${r.total}, Vượt ngưỡng=${r.risk ?? 0}`,
+        source: "QLSV + Nhập điểm",
+        observedAt,
+        verificationStatus: "VERIFIED",
+        label: "Chỉ báo cần kiểm tra",
+      });
+    }
+    if (r.missing > 0) {
+      indicators.push({
+        target: r.name,
+        cohort: r.cohort,
+        issue: "Bản ghi thiếu định danh / mã quyết định",
+        metric: `${r.missing} bản ghi`,
+        source: "QLSV",
+        observedAt,
+        verificationStatus: "VERIFIED",
+        label: "Chỉ báo cần kiểm tra",
+      });
+    }
+    if (r.debt !== null && r.debt > 0) {
+      indicators.push({
+        target: r.name,
+        cohort: r.cohort,
+        issue: "Tín chỉ nợ tạm tính > 0",
+        metric: `${r.debt} TC nợ`,
+        source: "Nhập điểm",
+        observedAt,
+        verificationStatus: "PROVISIONAL",
+        label: "Chỉ báo cần kiểm tra",
+      });
+    }
+    if (r.total > 0 && r.active / r.total < 0.5) {
+      indicators.push({
+        target: r.name,
+        cohort: r.cohort,
+        issue: "Tỷ lệ hồ sơ đang học dưới 50%",
+        metric: `${r.active}/${r.total} (${((r.active / r.total) * 100).toFixed(1)}%)`,
+        source: "QLSV",
+        observedAt,
+        verificationStatus: "VERIFIED",
+        label: "Chỉ báo cần kiểm tra",
+      });
+    }
+  }
+  for (const item of analytics) {
+    const cohort = cohortById.get(item.class_id) ?? 0;
+    for (const c of item.course_analytics) {
+      if ((c.fail_rate ?? 0) >= 20 || c.retake_records >= 2 || c.reexam_records >= 2) {
+        indicators.push({
+          target: `${item.class_name} · ${c.code} (${c.name})`,
+          cohort,
+          issue: "Học phần có phát sinh chưa đạt / học lại / thi lại cần theo dõi",
+          metric: `${c.failed_students}/${c.graded_students} chưa đạt (${c.fail_rate ?? 0}%) · ${c.retake_records} lượt HL · ${c.reexam_records} lượt TL · ${c.unique_affected_students} SV`,
+          source: "Nhập điểm · Bảng điểm & Học lại",
+          observedAt,
+          verificationStatus: "PROVISIONAL",
+          label: "Chỉ báo cần kiểm tra",
+        });
+      }
+    }
+    if (item.curriculum_reconciliation.retake_codes_outside_ctdt.length > 0) {
+      indicators.push({
+        target: item.class_name,
+        cohort,
+        issue: "Mã học phần học lại chưa khớp danh mục CTĐT",
+        metric: item.curriculum_reconciliation.retake_codes_outside_ctdt.join(", "),
+        source: "Nhập điểm · CTĐT vs Học lại",
+        observedAt,
+        verificationStatus: "VERIFIED",
+        label: "Chỉ báo cần kiểm tra",
+      });
+    }
+  }
+  return indicators;
+}
+
+export function buildStatisticalSummary(input: Row[], observedAt: string, analytics: ClassAnalytic[] = []): string[] {
+  if (input.length === 0) return [];
+  const totals = sum(input);
+  const lines: string[] = [
+    `Phạm vi ${input.length} lớp (${observedAt}): ${totals.total} hồ sơ, ${totals.active} đang học.`,
+  ];
+  const byCohortRepeat = new Map<number, number>();
+  for (const r of input) {
+    if (r.repeat !== null) {
+      byCohortRepeat.set(r.cohort, (byCohortRepeat.get(r.cohort) ?? 0) + r.repeat);
+    }
+  }
+  if (byCohortRepeat.size > 0) {
+    const [topCohort, topRepeat] = Array.from(byCohortRepeat.entries()).sort((a, b) => b[1] - a[1])[0];
+    lines.push(`Khóa có nhiều bản ghi học lại nhất trong phạm vi quan sát: K${topCohort} (${topRepeat} lượt).`);
+  }
+  if ((totals.debt ?? 0) > 0) {
+    lines.push(`Tổng tín chỉ nợ tạm tính: ${totals.debt} (chỉ số tạm tính, không phải kết luận học vụ).`);
+  }
+  if (totals.mismatch > 0 || totals.missing > 0) {
+    lines.push(`Cần đối soát chất lượng dữ liệu: ${totals.mismatch} lớp sai lệch nguồn, ${totals.missing} bản ghi thiếu định danh.`);
+  }
+  if (analytics.length > 0) {
+    const agg = aggregateAnalytics(analytics);
+    const topGpa = [...agg.gpaDistribution].sort((a, b) => b.count - a.count)[0];
+    if (topGpa) {
+      lines.push(`Phân bố GPA cắt ngang (${agg.studentCountTranscript} SV có bảng điểm ở ${agg.classCount} lớp): nhóm phổ biến nhất là ${topGpa.label} (${topGpa.count} SV).`);
+    }
+    const topCourse = agg.courses.find(c => c.failed_students > 0 || c.retake_records > 0);
+    if (topCourse) {
+      lines.push(`Học phần nổi bật trong phạm vi đã đồng bộ bảng điểm: ${topCourse.code} (${topCourse.name}) — ${topCourse.failed_students}/${topCourse.graded_students} SV chưa đạt, ${topCourse.retake_records} lượt học lại, ${topCourse.reexam_records} lượt thi lại.`);
+    }
+    lines.push("Lưu ý: Phân tích GPA/tín chỉ chỉ phản ánh cắt ngang tại thời điểm đồng bộ và chưa tự động xác nhận đủ điều kiện tốt nghiệp (ML_NOT_READY).");
+  }
+  return lines;
+}

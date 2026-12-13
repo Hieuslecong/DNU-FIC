@@ -1,6 +1,22 @@
 import type { CellValue, Workbook } from "exceljs";
-import { invalidPeriods, metrics, sum, type Row } from "./academic";
+import {
+  aggregateAnalytics,
+  buildMonitoringIndicators,
+  buildStatisticalSummary,
+  classAnalytics,
+  curriculums,
+  invalidPeriods,
+  metrics,
+  sum,
+  type Row,
+} from "./academic";
+import type { StudentAcademicDetail } from "./essoft";
 import type { SummaryPayload } from "./essoft-summary";
+
+export type AcademicExcelExtras = {
+  includeMonitoring?: boolean;
+  students?: StudentAcademicDetail[];
+};
 
 const int = "#,##0";
 const ratio = "0.00%";
@@ -8,7 +24,13 @@ type Column = [label: string, width: number, format?: string, bar?: boolean];
 type Group = [label: string, size: number];
 const styles = { navy: "FF142F48", teal: "FF006663", pale: "FFDBF2EE", white: "FFFFFFFF" };
 
-export async function academicWorkbook(payload: SummaryPayload, filtered: Row[], filters: string, hash?: string): Promise<Workbook> {
+export async function academicWorkbook(
+  payload: SummaryPayload,
+  filtered: Row[],
+  filters: string,
+  hash?: string,
+  extras?: AcademicExcelExtras,
+): Promise<Workbook> {
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
   book.creator = "DNU-FIC";
@@ -134,11 +156,91 @@ export async function academicWorkbook(payload: SummaryPayload, filtered: Row[],
     registry.add([m.id, m.label, m.grain, m.unit, m.formula, m.numerator, m.denominator, m.source, m.filters, m.verification, m.limitation], false, 65);
   }
   registry.finish();
+
+  const selectedIds = new Set(filtered.map(r => r.id));
+  const scopedAnalytics = classAnalytics(payload).filter(a => selectedIds.has(a.class_id));
+  const scopedCurriculums = curriculums(payload).filter(c => selectedIds.has(c.class_id));
+
+  if (extras?.includeMonitoring || scopedAnalytics.length > 0) {
+    const indicators = buildMonitoringIndicators(filtered, stamp, scopedAnalytics);
+    const summaryLines = buildStatisticalSummary(filtered, stamp, scopedAnalytics);
+    const monitoringSheet = table("Chỉ báo kiểm tra", [
+      ["Loại", 22], ["Đối tượng", 32], ["Khóa", 10, int], ["Vấn đề / Nhận định", 46],
+      ["Chỉ số", 36], ["Nguồn", 24], ["Xác minh", 16],
+    ], [["Phân loại", 3], ["Nội dung kiểm tra", 4]],
+    "Đây là chỉ báo cần kiểm tra và tóm tắt thống kê xác định, không phải cảnh báo học vụ chính thức hoặc mô hình dự báo (ML_NOT_READY).");
+    for (const line of summaryLines) {
+      monitoringSheet.add(["Tóm tắt thống kê", "Phạm vi đang lọc", null, line, "", "Tổng hợp V2.4", "VERIFIED"], false, 34);
+    }
+    for (const ind of indicators) {
+      monitoringSheet.add([ind.label, ind.target, ind.cohort || null, ind.issue, ind.metric, ind.source, ind.verificationStatus], false, 34);
+    }
+    monitoringSheet.finish();
+  }
+
+  if (scopedAnalytics.length > 0) {
+    const agg = aggregateAnalytics(scopedAnalytics);
+    const courseSheet = table("Phân tích học phần", [
+      ["Mã HP", 14], ["Tên học phần", 36], ["Tín chỉ", 10, int], ["Kỳ", 8],
+      ["Đã có điểm", 14, int], ["Chưa đạt", 12, int], ["Tỷ lệ chưa đạt", 16, ratio],
+      ["Lượt học lại", 14, int], ["Lượt thi lại", 14, int], ["SV duy nhất", 14, int],
+    ], [["Học phần", 4], ["Kết quả bảng điểm", 3], ["Học lại & thi lại", 3]],
+    "Phân biệt lượt học lại, lượt thi lại và số sinh viên duy nhất bị ảnh hưởng trong phạm vi lớp đã đồng bộ bảng điểm.");
+    for (const c of agg.courses) {
+      courseSheet.add([
+        c.code, c.name, c.credits, c.semester || "—",
+        c.graded_students, c.failed_students, c.fail_rate != null ? c.fail_rate / 100 : null,
+        c.retake_records, c.reexam_records, c.unique_affected_students,
+      ], false, 28);
+    }
+    courseSheet.finish();
+  }
+
+  if (scopedCurriculums.length > 0) {
+    const ctdtSheet = table("CTĐT", [
+      ["Lớp", 22], ["Mã ngành", 14], ["HK", 8, int], ["Mã MH", 16], ["Tên học phần", 40],
+      ["Tín chỉ", 10, int], ["Điều kiện (#)", 14], ["T/Hiện", 12], ["Tiên quyết", 24],
+    ], [["Chương trình", 2], ["Chi tiết học phần CTĐT", 7]],
+    "Các học phần có dấu # là học phần điều kiện/không tính vào tổng 148 tín chỉ tích lũy chuẩn. Tổng tín chỉ CTĐT chưa đủ căn cứ xác nhận tốt nghiệp nếu chưa kiểm chứng quy chế.");
+    for (const prog of scopedCurriculums) {
+      for (const course of prog.courses) {
+        ctdtSheet.add([
+          prog.class_name, prog.major_code, course.semester, course.code, course.name,
+          course.credits, course.conditional ? "Có (#)" : "Không", course.term_code || "", course.prerequisite || "",
+        ], false, 26);
+      }
+    }
+    ctdtSheet.finish();
+  }
+
+  if (extras?.students && extras.students.length > 0) {
+    const studentSheet = table("Sinh viên", [
+      ["Mã SV", 16], ["Họ và tên", 28], ["Lớp", 20], ["Trạng thái", 18],
+      ["TBCHT H4", 12, "0.00"], ["TBCTL H4", 12, "0.00"], ["TC TL", 12, int],
+      ["TC HT", 12, int], ["HP nợ", 10, int], ["Lượt HL", 10, int], ["Lượt TL", 10, int],
+    ], [["Định danh được cấp quyền", 4], ["Kết quả học tập", 7]],
+    "Xuất trong phạm vi quyền xử lý dữ liệu cá nhân đã phê duyệt. Chi tiết quyết định học vụ toàn hệ thống tạm đóng khi chưa xác minh bộ lọc Khoa CNTT.");
+    for (const st of extras.students) {
+      studentSheet.add([
+        st.code, st.name, st.className ?? "—", st.status ?? "Chưa khả dụng",
+        st.gpaSemester4 ?? null, st.gpaCumulative4 ?? null, st.creditsAccumulated ?? null,
+        st.creditsCompleted ?? null, st.failedCoursesCount ?? null, st.retakeCount ?? null, st.reexamCount ?? null,
+      ], false, 26);
+    }
+    studentSheet.finish();
+  }
+
   return book;
 }
 
-export async function exportExcel(payload: SummaryPayload, filtered: Row[], filters: string, hash?: string): Promise<void> {
-  const book = await academicWorkbook(payload, filtered, filters, hash);
+export async function exportExcel(
+  payload: SummaryPayload,
+  filtered: Row[],
+  filters: string,
+  hash?: string,
+  extras?: AcademicExcelExtras,
+): Promise<void> {
+  const book = await academicWorkbook(payload, filtered, filters, hash, extras);
   const bytes = await book.xlsx.writeBuffer();
   const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   const link = document.createElement("a");

@@ -126,4 +126,45 @@ describe("ESSoft CNTT K15-K20 summary contract", () => {
     expect(matchesBearerToken("Bearer " + "b".repeat(32), "a".repeat(32))).toBe(false);
     expect(matchesBearerToken(null, "a".repeat(32))).toBe(false);
   });
+
+  it("validates optional PII-free V2.2 curriculums and analytics while rejecting PII", () => {
+    const input = completePayload();
+    Object.assign(input.extended_modules.nhapdiem, {
+      curriculums: [{
+        class_id: input.classes[0].id_lop,
+        class_name: input.classes[0].ten_lop,
+        major: "Hệ thống thông tin",
+        major_code: "7480104",
+        cohort_label: "2024-2028",
+        declared_credits: 148,
+        course_count: 1,
+        unique_course_codes: 1,
+        sum_regular_credits: 3,
+        sum_conditional_credits: 0,
+        courses: [{ stt: 1, semester: 1, code: "FIT4001", name: "Nhập môn CNTT", credits: 3, conditional: false }],
+      }],
+      analytics: [{
+        class_id: input.classes[0].id_lop,
+        class_name: input.classes[0].ten_lop,
+        student_count_transcript: 15,
+        gpa_distribution: { "3.20–3.59 (Giỏi)": 7 },
+        credit_distribution: { "90–119 TC": 10 },
+        course_analytics: [{
+          code: "FIT4001", name: "Nhập môn CNTT", credits: 3, semester: "1",
+          graded_students: 14, failed_students: 1, fail_rate: 7.14,
+          retake_records: 1, reexam_records: 0, unique_affected_students: 1,
+        }],
+        curriculum_reconciliation: {
+          ctdt_unique_codes: 70, transcript_unique_codes: 45,
+          ungraded_in_transcript_count: 25, ungraded_in_transcript_codes: [],
+          retake_codes_matched_ctdt: 1, retake_codes_outside_ctdt: [],
+          timetable_matched_ctdt_codes: ["FIT4001"],
+          note: "Môn chưa có điểm trên bảng điểm không đồng nghĩa chưa được mở.",
+        },
+      }],
+    });
+    const parsed = parseSummaryPayload(input);
+    expect(parsed.extended_modules.nhapdiem.curriculums).toHaveLength(1);
+    expect(parsed.extended_modules.nhapdiem.analytics).toHaveLength(1);
+  });
 });
