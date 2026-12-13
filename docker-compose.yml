@@ -30,6 +30,9 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-dnu_fic}:${POSTGRES_PASSWORD:-dnu_fic_dev_local_only}@db:5432/${POSTGRES_DB:-dnu_fic}
       AUTH_SECRET: ${AUTH_SECRET}
+      SSO_SHARED_SECRET: ${SSO_SHARED_SECRET:-}
+      SSO_ALLOWED_ISSUER: ${SSO_ALLOWED_ISSUER:-aiotserver.fitdnu.id.vn}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
       ENVIRONMENT: ${ENVIRONMENT:-production}
       TZ: Asia/Ho_Chi_Minh
     ports:

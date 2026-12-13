@@ -40,3 +40,23 @@ playwright-report/
 .vscode/
 .idea/
 *.swp
+.omx/
+.omx-state-locks/
+.omx-state-locks.identity.json
+.codex/*
+!.codex/.omx-config.json
+!.codex/agents/
+!.codex/agents/**
+!.codex/skills/
+!.codex/skills/**
+.codex/skills/.system/**
+!.codex/prompts/
+!.codex/prompts/**
+
+# Local collector inputs and exports
+.env.*
+!.env.example
+/app/*.zip
+/essoft-discovery/
+*.har
+*.tsbuildinfo

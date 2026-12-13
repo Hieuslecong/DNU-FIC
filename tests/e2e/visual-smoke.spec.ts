@@ -40,7 +40,7 @@ test.describe("DNU-FIC V1.1 Visual Acceptance & E2E (Playwright Chromium Headles
 
       // 1. Login Screen
       await page.goto("/login", { waitUntil: "networkidle" });
-      await expect(page.getByText("DNU Faculty Intelligence Center")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Đăng nhập" })).toBeVisible();
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, `${vp.name}-01-login.png`),
         fullPage: false,

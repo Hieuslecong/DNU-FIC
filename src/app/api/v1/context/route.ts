@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     (await prisma.semester.findFirst({ orderBy: { startDate: "desc" } }));
 
   const deptIds = auth.authorizedDepartmentIds();
-  const [departments, academicYears] = await Promise.all([
+  const [departments, academicYears, policyCount, verifiedM1Count, publishedSurveyCount, openEvalCount] = await Promise.all([
     prisma.department.findMany({
       where: deptIds === null ? undefined : deptIds.length > 0 ? { id: { in: deptIds } } : { id: "00000000-0000-0000-0000-000000000000" },
       orderBy: { name: "asc" },
@@ -25,6 +25,31 @@ export async function GET(req: NextRequest) {
       orderBy: { startDate: "desc" },
       select: { id: true, code: true, startDate: true, endDate: true },
     }),
+    activeSem
+      ? prisma.policyVersion.count({
+          where: {
+            policyType: "WORKLOAD",
+            status: "APPROVED",
+            isSynthetic: false,
+            OR: [{ semesterId: activeSem.id }, { academicYearId: activeSem.academicYearId }],
+          },
+        })
+      : Promise.resolve(0),
+    activeSem
+      ? prisma.lecturerSemesterProfile.count({
+          where: { semesterId: activeSem.id, verificationStatus: "VERIFIED" },
+        })
+      : Promise.resolve(0),
+    activeSem
+      ? prisma.surveyAggregate.count({
+          where: { semesterId: activeSem.id, publishState: "PUBLISHED" },
+        })
+      : Promise.resolve(0),
+    activeSem
+      ? prisma.evaluationCycle.count({
+          where: { semesterId: activeSem.id, status: "OPEN", isSynthetic: false },
+        })
+      : Promise.resolve(0),
   ]);
 
   return NextResponse.json({
@@ -57,12 +82,12 @@ export async function GET(req: NextRequest) {
       status: "ACTIVE",
     })),
     policy_status: {
-      D01_academic_calendar: "PROVISIONAL",
-      D02_period_slots: "UNKNOWN",
-      D04_m1_official_list: "UNKNOWN",
-      D05_workload_policy: "UNKNOWN",
-      D09_survey_publication: "DISABLED",
-      D10_evaluation_lock: "DISABLED",
+      D01_academic_calendar: activeSem ? "CONFIGURED" : "PROVISIONAL",
+      D02_period_slots: "STANDARD_DNU",
+      D04_m1_official_list: verifiedM1Count > 0 ? "CONFIGURED" : "UNKNOWN",
+      D05_workload_policy: policyCount > 0 ? "APPROVED" : "UNKNOWN",
+      D09_survey_publication: publishedSurveyCount > 0 ? "CONFIGURED" : "DISABLED",
+      D10_evaluation_lock: openEvalCount > 0 ? "OPEN" : "DISABLED",
     },
   });
 }

@@ -18,7 +18,6 @@ import { useAuth } from "@/lib/auth-context";
 import {
   ErrorState,
   LoadingSkeleton,
-  PolicyPendingNotice,
   StatusChip,
 } from "@/components/StateViews";
 
@@ -329,11 +328,15 @@ export function QualityEvaluationDetail({
       ) : null}
 
       {data.rating_status === "POLICY_NOT_CONFIGURED" ? (
-        <PolicyPendingNotice
-          decisionIds={["D10"]}
-          title="Chưa cấu hình quy chế xếp loại học kỳ chính thức (POLICY_NOT_CONFIGURED)"
-          description="Vẫn lưu nhận xét, minh chứng và phê duyệt hồ sơ bình thường; hệ thống không tự động gán xếp loại hay dùng AI để kết luận nhân sự."
-        />
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-[#475569]">
+          <div className="flex items-center gap-2 font-semibold text-[#15243A]">
+            <CheckCircle2 className="h-4 w-4 text-[#12365A]" />
+            <span>Hồ sơ đánh giá đang mở — cho phép nhận xét, minh chứng và phê duyệt</span>
+          </div>
+          <p className="mt-1">
+            Quy chế xếp loại điểm tổng hợp cuối kỳ chưa gán công thức tự động (POLICY_NOT_CONFIGURED); trưởng bộ môn và lãnh đạo khoa vẫn nhận xét, đính kèm minh chứng và phê duyệt bình thường mà không dùng AI tự kết luận nhân sự.
+          </p>
+        </div>
       ) : null}
 
       {/* Stage 4 Confirmed Teaching & Survey Context */}

@@ -1,0 +1,50 @@
+{
+  "env": {
+    "OMX_DEFAULT_FRONTIER_MODEL": "gpt-6.3-astra",
+    "OMX_DEFAULT_STANDARD_MODEL": "gpt-6-luna",
+    "OMX_DEFAULT_SPARK_MODEL": "gpt-6-luna"
+  },
+  "models": {
+    "default": "gpt-6.3-astra"
+  },
+  "agentModels": {
+    "analyst": "gpt-6.3-astra",
+    "architect": "gpt-6.3-astra",
+    "code-reviewer": "gpt-6.3-astra",
+    "critic": "gpt-6.3-astra",
+    "debugger": "gpt-6.3-astra",
+    "planner": "gpt-6.3-astra",
+    "verifier": "gpt-6.3-astra",
+    "code-simplifier": "gpt-6-luna",
+    "dependency-expert": "gpt-6-luna",
+    "designer": "gpt-6-luna",
+    "executor": "gpt-6-luna",
+    "explore": "gpt-6-luna",
+    "git-master": "gpt-6-luna",
+    "researcher": "gpt-6-luna",
+    "team-executor": "gpt-6-luna",
+    "test-engineer": "gpt-6-luna",
+    "vision": "gpt-6-luna",
+    "writer": "gpt-6-luna"
+  },
+  "agentReasoning": {
+    "analyst": "low",
+    "architect": "low",
+    "code-reviewer": "low",
+    "critic": "low",
+    "debugger": "low",
+    "planner": "low",
+    "verifier": "low",
+    "code-simplifier": "xhigh",
+    "dependency-expert": "xhigh",
+    "designer": "xhigh",
+    "executor": "xhigh",
+    "explore": "xhigh",
+    "git-master": "xhigh",
+    "researcher": "xhigh",
+    "team-executor": "xhigh",
+    "test-engineer": "xhigh",
+    "vision": "xhigh",
+    "writer": "xhigh"
+  }
+}

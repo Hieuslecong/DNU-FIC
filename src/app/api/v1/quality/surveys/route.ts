@@ -73,6 +73,11 @@ export async function GET(req: NextRequest) {
         c.aggregate?.publishState ??
         (validCount >= c.minResponsesToPublish ? "PUBLISHED" : "WITHHELD_SMALL_SAMPLE");
 
+      const summaryObj =
+        publishState === "PUBLISHED" && c.aggregate?.summaryJson && typeof c.aggregate.summaryJson === "object"
+          ? (c.aggregate.summaryJson as Record<string, unknown>)
+          : null;
+
       return {
         id: c.id,
         name: c.name,
@@ -97,6 +102,17 @@ export async function GET(req: NextRequest) {
         valid_response_count: validCount,
         eligible_count: eligibleCount,
         publish_state: publishState,
+        average_score: typeof summaryObj?.overall_average === "number" ? summaryObj.overall_average : null,
+        rating_label: typeof summaryObj?.rating_label === "string" ? summaryObj.rating_label : null,
+        employment_type: typeof summaryObj?.employment_type === "string" ? summaryObj.employment_type : null,
+        student_feedback:
+          typeof summaryObj?.student_feedback_verbatim === "string"
+            ? summaryObj.student_feedback_verbatim
+            : null,
+        faculty_summary:
+          summaryObj?.faculty_appendix_summary && typeof summaryObj.faculty_appendix_summary === "object"
+            ? summaryObj.faculty_appendix_summary
+            : null,
         open_at: c.openAt.toISOString(),
         close_at: c.closeAt.toISOString(),
         is_synthetic: c.isSynthetic,

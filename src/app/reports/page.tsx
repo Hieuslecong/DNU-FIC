@@ -242,15 +242,17 @@ export default function ReportsPage() {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="no-print flex flex-wrap items-start justify-between gap-4 rounded-xl border border-[#E2E8F0] bg-white p-5">
+      <div className="no-print flex flex-wrap items-start justify-between gap-4 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-2xs">
         <div>
-          <div className="flex items-center gap-2">
-            <BarChart3 className="h-5 w-5 text-[#12365A]" />
-            <h1 className="text-xl font-bold text-[#12365A]">Trung tâm Báo cáo Thống nhất</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="rounded-lg bg-slate-100 p-2 text-[#0F2D4E]">
+              <BarChart3 className="h-5 w-5" />
+            </span>
+            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Trung tâm Báo cáo Thống nhất</h1>
             <StatusChip status="INFO" label={`${catalog.length} mẫu được phân quyền`} />
           </div>
-          <p className="mt-1 text-sm text-[#59697D]">
-            Xem trước, đối chiếu nguồn dữ liệu, xuất Excel (.xlsx) chống formula injection và in PDF khổ A4.
+          <p className="mt-1.5 text-sm text-[#475569]">
+            Xem trước, đối chiếu nguồn dữ liệu, xuất Excel (.xlsx) an toàn và in PDF khổ A4.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -260,7 +262,7 @@ export default function ReportsPage() {
             size="sm"
             onClick={() => reportDataQuery.refetch()}
             disabled={reportDataQuery.isFetching}
-            className="border-[#E2E8F0] text-[#12365A]"
+            className="border-[#CBD5E1] text-[#0F2D4E]"
           >
             <RefreshCw className={`mr-1.5 h-4 w-4 ${reportDataQuery.isFetching ? "animate-spin" : ""}`} />
             Làm mới
@@ -271,7 +273,7 @@ export default function ReportsPage() {
             size="sm"
             onClick={() => window.print()}
             disabled={!preview}
-            className="border-[#12365A] text-[#12365A]"
+            className="border-[#0F2D4E] text-[#0F2D4E]"
           >
             <Printer className="mr-1.5 h-4 w-4" />
             In / Lưu PDF (A4)
@@ -281,7 +283,7 @@ export default function ReportsPage() {
             size="sm"
             onClick={handleExportXlsx}
             disabled={!preview || downloading}
-            className="bg-[#12365A] text-white hover:bg-[#0D2742]"
+            className="bg-[#0F2D4E] text-white hover:bg-[#0B223C]"
           >
             <Download className="mr-1.5 h-4 w-4" />
             {downloading ? "Đang tạo XLSX..." : "Xuất Excel (.xlsx)"}
@@ -490,7 +492,7 @@ export default function ReportsPage() {
       ) : null}
 
       {/* Data Table */}
-      <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
+      <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-2xs">
         {reportDataQuery.isLoading ? (
           <div className="p-4">
             <LoadingSkeleton rows={6} />
@@ -510,9 +512,9 @@ export default function ReportsPage() {
             />
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-h-[65vh] overflow-auto">
             <Table>
-              <TableHeader className="bg-[#F6F8FB]">
+              <TableHeader className="sticky top-0 z-10 bg-[#F8FAFC] shadow-[inset_0_-1px_0_#E2E8F0]">
                 {table.getHeaderGroups().map((hg) => (
                   <TableRow key={hg.id}>
                     {hg.headers.map((header) => (

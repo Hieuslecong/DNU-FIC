@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+export NVM_DIR
+source "$NVM_DIR/nvm.sh"
+nvm use --silent 22.23.5 >/dev/null
+unset CODEX_HOME
+unset OMX_TEAM_WORKER_LAUNCH_ARGS
+unset OMX_TEAM_CHILD_MODEL
+unset OMX_SPARK_MODEL
+export OMX_DEFAULT_FRONTIER_MODEL=gpt-6.3-astra
+export OMX_DEFAULT_STANDARD_MODEL=gpt-6-luna
+export OMX_DEFAULT_SPARK_MODEL=gpt-6-luna
+cd "$ROOT"
+exec "$NVM_DIR/versions/node/v22.23.5/bin/node"   "$NVM_DIR/versions/node/v22.23.5/lib/node_modules/oh-my-codex/dist/cli/omx.js" "$@"

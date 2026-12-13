@@ -240,9 +240,16 @@ export default function SchedulePage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-[#15243A]">Lịch &amp; Điều phối Tuần (Weekly Resource Planner)</h1>
-          <p className="text-sm text-[#59697D]">
-            Múi giờ Asia/Ho_Chi_Minh • Ô trống là &ldquo;Chưa ghi nhận lịch&rdquo; (không tự gán rảnh) •{" "}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Lịch &amp; Điều phối Tuần</h1>
+            {query.data ? (
+              <span className="rounded-full border border-[#CBD5E1] bg-white px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#0F2D4E]">
+                {query.data.resources.length.toLocaleString("vi-VN")} đối tượng có lịch
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-0.5 text-sm text-[#475569]">
+            Múi giờ Việt Nam (ICT) • Ô trống thể hiện &ldquo;Chưa ghi nhận lịch&rdquo; •{" "}
             {query.data?.as_of ? `Cập nhật: ${new Date(query.data.as_of).toLocaleTimeString("vi-VN")}` : ""}
           </p>
         </div>
@@ -287,7 +294,7 @@ export default function SchedulePage() {
       </div>
 
       {/* Controls Toolbar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 xl:flex-row xl:items-center xl:justify-between">
+      <div className="flex flex-col gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-2xs xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -361,9 +368,9 @@ export default function SchedulePage() {
               aria-label="Lọc khoa"
               value={departmentFilter}
               onChange={(e) => setDepartmentFilter(e.target.value)}
-              className="h-9 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs text-[#15243A]"
+              className="h-9 max-w-[220px] truncate rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-xs font-medium text-[#0F172A]"
             >
-              <option value="">Tất cả khoa</option>
+              <option value="">Tất cả khoa / viện ({departments.length})</option>
               {departments.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -437,11 +444,11 @@ export default function SchedulePage() {
           description="Kiểm tra tuần đào tạo khác hoặc thực hiện Import TKB Excel tại Cài đặt & Nguồn dữ liệu."
         />
       ) : (
-        <div className="relative max-h-[70vh] overflow-auto rounded-xl border border-[#E2E8F0] bg-white">
+        <div className="relative max-h-[70vh] overflow-auto rounded-xl border border-[#E2E8F0] bg-white shadow-2xs">
           <table className="w-full min-w-[1080px] border-collapse text-left text-xs">
-            <thead className="sticky top-0 z-20 bg-[#12365A] text-white">
+            <thead className="sticky top-0 z-20 bg-[#0F2D4E] text-white">
               <tr>
-                <th className="sticky left-0 z-30 w-56 border-b border-r border-[#1e4a76] bg-[#12365A] px-3 py-3 font-semibold">
+                <th className="sticky left-0 z-30 w-56 border-b border-r border-[#1e4a76] bg-[#0F2D4E] px-3 py-3 font-semibold">
                   {groupBy === "lecturer" ? "Giảng viên" : groupBy === "room" ? "Phòng học" : "Lớp học"}
                 </th>
                 {query.data.days.map((d) => {

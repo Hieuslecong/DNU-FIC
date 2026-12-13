@@ -1,0 +1,4 @@
+interface:
+  display_name: "UI/UX Orchestrator"
+  short_description: "Route frontend design, implementation and UX reviews"
+  default_prompt: "Use $ui-ux-orchestrator to assess this interface and select the smallest suitable workflow."

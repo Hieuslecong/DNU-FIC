@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
@@ -13,6 +13,7 @@ import {
 import { ImportWizardTab } from "@/components/ImportWizardTab";
 import { PolicySettingsTab } from "@/components/PolicySettingsTab";
 import { DataQualityTab } from "@/components/DataQualityTab";
+import { DocumentUpdateTab } from "@/components/DocumentUpdateTab";
 
 interface AcademicWeek {
   id: string;
@@ -36,7 +37,15 @@ interface AuditItem {
 
 export default function SettingsPage() {
   const { user, selectedSemesterId, policyStatus } = useAuth();
-  const [tab, setTab] = useState<"semesters" | "policies" | "import" | "quality" | "audit">("semesters");
+  const [tab, setTab] = useState<"semesters" | "policies" | "import" | "documents" | "quality" | "audit">("semesters");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const p = new URLSearchParams(window.location.search).get("tab");
+    if (p === "documents" || p === "policies" || p === "import" || p === "quality" || p === "audit") {
+      setTab(p);
+    }
+  }, []);
   const [auditActionFilter, setAuditActionFilter] = useState("");
   const [auditEntityFilter, setAuditEntityFilter] = useState("");
   const [auditSearch, setAuditSearch] = useState("");
@@ -68,18 +77,18 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#15243A]">Cài đặt & Nguồn dữ liệu</h1>
-        <p className="text-sm text-[#59697D]">
-          Quản trị học kỳ, tuần đào tạo, import ExcelJS TKB, chính sách D01–D14 và nhật ký kiểm toán.
+        <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Cài đặt &amp; Nguồn dữ liệu</h1>
+        <p className="mt-0.5 text-sm text-[#475569]">
+          Quản trị học kỳ, tuần đào tạo, import Excel TKB, quy định giờ giảng và nhật ký kiểm toán.
         </p>
       </div>
 
-      <div className="flex gap-3 overflow-x-auto whitespace-nowrap rounded-t-xl border-b border-[#E2E8F0] bg-white px-4">
+      <div className="flex gap-3 overflow-x-auto whitespace-nowrap rounded-t-xl border-b border-[#E2E8F0] bg-white px-4 shadow-2xs">
         <button
           type="button"
           onClick={() => setTab("semesters")}
-          className={`shrink-0 border-b-2 px-2 py-3 text-sm font-medium ${
-            tab === "semesters" ? "border-[#12365A] text-[#12365A]" : "border-transparent text-[#59697D]"
+          className={`shrink-0 border-b-2 px-2 py-3 text-sm font-medium transition ${
+            tab === "semesters" ? "border-[#0F2D4E] font-semibold text-[#0F2D4E]" : "border-transparent text-[#64748B] hover:text-[#0F172A]"
           }`}
         >
           Học kỳ & Tuần đào tạo
@@ -87,8 +96,8 @@ export default function SettingsPage() {
         <button
           type="button"
           onClick={() => setTab("policies")}
-          className={`shrink-0 border-b-2 px-2 py-3 text-sm font-medium ${
-            tab === "policies" ? "border-[#12365A] text-[#12365A]" : "border-transparent text-[#59697D]"
+          className={`shrink-0 border-b-2 px-2 py-3 text-sm font-medium transition ${
+            tab === "policies" ? "border-[#0F2D4E] font-semibold text-[#0F2D4E]" : "border-transparent text-[#64748B] hover:text-[#0F172A]"
           }`}
         >
           Quy định giờ giảng
@@ -96,17 +105,26 @@ export default function SettingsPage() {
         <button
           type="button"
           onClick={() => setTab("import")}
-          className={`shrink-0 border-b-2 px-2 py-3 text-sm font-medium ${
-            tab === "import" ? "border-[#12365A] text-[#12365A]" : "border-transparent text-[#59697D]"
+          className={`shrink-0 border-b-2 px-2 py-3 text-sm font-medium transition ${
+            tab === "import" ? "border-[#0F2D4E] font-semibold text-[#0F2D4E]" : "border-transparent text-[#64748B] hover:text-[#0F172A]"
           }`}
         >
           Nhập thời khóa biểu
         </button>
         <button
           type="button"
+          onClick={() => setTab("documents")}
+          className={`shrink-0 border-b-2 px-2 py-3 text-sm font-medium transition ${
+            tab === "documents" ? "border-[#0F2D4E] font-semibold text-[#0F2D4E]" : "border-transparent text-[#64748B] hover:text-[#0F172A]"
+          }`}
+        >
+          Cập nhật tài liệu CNTT
+        </button>
+        <button
+          type="button"
           onClick={() => setTab("quality")}
-          className={`shrink-0 border-b-2 px-2 py-3 text-sm font-medium ${
-            tab === "quality" ? "border-[#12365A] text-[#12365A]" : "border-transparent text-[#59697D]"
+          className={`shrink-0 border-b-2 px-2 py-3 text-sm font-medium transition ${
+            tab === "quality" ? "border-[#0F2D4E] font-semibold text-[#0F2D4E]" : "border-transparent text-[#64748B] hover:text-[#0F172A]"
           }`}
         >
           Chất lượng dữ liệu
@@ -114,8 +132,8 @@ export default function SettingsPage() {
         <button
           type="button"
           onClick={() => setTab("audit")}
-          className={`shrink-0 border-b-2 px-2 py-3 text-sm font-medium ${
-            tab === "audit" ? "border-[#12365A] text-[#12365A]" : "border-transparent text-[#59697D]"
+          className={`shrink-0 border-b-2 px-2 py-3 text-sm font-medium transition ${
+            tab === "audit" ? "border-[#0F2D4E] font-semibold text-[#0F2D4E]" : "border-transparent text-[#64748B] hover:text-[#0F172A]"
           }`}
         >
           Nhật ký Audit
@@ -124,15 +142,34 @@ export default function SettingsPage() {
 
       {tab === "semesters" ? (
         <div className="space-y-4">
-          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
-            <h2 className="text-base font-semibold text-[#15243A]">Trạng thái quyết định nghiệp vụ (D01–D10)</h2>
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {Object.entries(policyStatus).map(([k, v]) => (
-                <div key={k} className="flex items-center justify-between rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs">
-                  <span className="font-medium text-[#15243A]">{k}</span>
-                  <span className="rounded bg-amber-50 px-2 py-0.5 font-semibold text-[#92400E]">{v}</span>
-                </div>
-              ))}
+          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-2xs">
+            <h2 className="text-base font-semibold text-[#0F172A]">Trạng thái quyết định nghiệp vụ (D01–D10)</h2>
+            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {Object.entries(policyStatus).map(([k, v]) => {
+                const statusMap: Record<string, { label: string; active: boolean }> = {
+                  APPROVED: { label: "Đã phê duyệt", active: true },
+                  CONFIGURED: { label: "Đã cấu hình", active: true },
+                  STANDARD_DNU: { label: "Chuẩn DNU", active: true },
+                  OPEN: { label: "Đang mở", active: true },
+                  PROVISIONAL: { label: "Tạm thời", active: false },
+                  DISABLED: { label: "Chưa kích hoạt", active: false },
+                };
+                const mapped = statusMap[v] ?? { label: "Chờ cấu hình", active: false };
+                return (
+                  <div key={k} className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs">
+                    <span className="font-medium text-[#0F172A]">{k}</span>
+                    <span
+                      className={`rounded-full border px-2 py-0.5 font-semibold ${
+                        mapped.active
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : "border-amber-200 bg-amber-50 text-[#92400E]"
+                      }`}
+                    >
+                      {mapped.label}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -143,12 +180,12 @@ export default function SettingsPage() {
           ) : !weeksQuery.data || weeksQuery.data.length === 0 ? (
             <EmptyState
               title="Chưa cấu hình tuần đào tạo cho học kỳ này"
-              description="Chọn học kỳ HK2 (2026-2027) để xem 12 tuần synthetic 18–29."
+              description="Chọn học kỳ HK2 (2026–2027) để xem đầy đủ các tuần đào tạo (Tuần 18–34)."
             />
           ) : (
-            <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
+            <div className="max-h-[60vh] overflow-auto rounded-xl border border-[#E2E8F0] bg-white shadow-2xs">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-[#E2E8F0] bg-[#F6F8FB] text-xs font-semibold text-[#59697D]">
+                <thead className="sticky top-0 z-10 border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569] shadow-[inset_0_-1px_0_#E2E8F0]">
                   <tr>
                     <th className="px-4 py-3">Tuần</th>
                     <th className="px-4 py-3">Ngày bắt đầu</th>
@@ -156,13 +193,13 @@ export default function SettingsPage() {
                     <th className="px-4 py-3">Nhãn</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="divide-y divide-[#E2E8F0] tabular-nums">
                   {weeksQuery.data.map((w) => (
-                    <tr key={w.id}>
-                      <td className="px-4 py-2.5 font-medium">Tuần {w.week_no}</td>
-                      <td className="px-4 py-2.5">{w.start_date}</td>
-                      <td className="px-4 py-2.5">{w.end_date}</td>
-                      <td className="px-4 py-2.5 text-[#59697D]">{w.label ?? "—"}</td>
+                    <tr key={w.id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-2.5 font-semibold text-[#0F2D4E]">Tuần {w.week_no}</td>
+                      <td className="px-4 py-2.5 text-[#0F172A]">{w.start_date}</td>
+                      <td className="px-4 py-2.5 text-[#0F172A]">{w.end_date}</td>
+                      <td className="px-4 py-2.5 text-[#64748B]">{w.label ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -175,6 +212,8 @@ export default function SettingsPage() {
       {tab === "policies" ? <PolicySettingsTab /> : null}
 
       {tab === "import" ? <ImportWizardTab /> : null}
+
+      {tab === "documents" ? <DocumentUpdateTab /> : null}
 
       {tab === "quality" ? <DataQualityTab /> : null}
 

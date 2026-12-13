@@ -379,7 +379,7 @@ function FacultyDirectoryContent() {
         id: "sections",
         header: "Học phần / Lớp HP",
         cell: ({ row }) => (
-          <div className="text-xs text-[#15243A]">
+          <div className="tabular-nums text-xs text-[#0F172A]">
             <span className="font-semibold">{row.original.course_count}</span> môn •{" "}
             <span className="font-semibold">{row.original.section_count}</span> lớp HP
           </div>
@@ -405,9 +405,9 @@ function FacultyDirectoryContent() {
           </button>
         ),
         cell: ({ row }) => (
-          <div className="text-xs">
-            <span className="font-bold text-[#12365A]">{row.original.assigned_periods}</span> tiết
-            <div className="text-[11px] text-[#59697D]">Định mức: Chưa thiết lập (D05)</div>
+          <div className="tabular-nums text-xs">
+            <span className="font-bold text-[#0F2D4E]">{row.original.assigned_periods.toLocaleString("vi-VN")}</span> tiết
+            <div className="text-[11px] text-[#64748B]">Định mức: Chưa cấu hình (D05)</div>
           </div>
         ),
       },
@@ -417,11 +417,11 @@ function FacultyDirectoryContent() {
         cell: ({ row }) => {
           const item = row.original;
           return (
-            <div className="text-xs">
-              <div className="font-medium text-[#15243A]">
+            <div className="tabular-nums text-xs">
+              <div className="font-medium text-[#0F172A]">
                 {item.week_periods} tiết ({item.week_sessions} buổi)
               </div>
-              <div className="text-[11px] text-[#59697D]">
+              <div className="text-[11px] text-[#64748B]">
                 {item.schedule_status === "HAS_SESSIONS"
                   ? "Có lịch tuần"
                   : item.schedule_status === "PLANNED_OTHER_WEEKS"
@@ -482,9 +482,16 @@ function FacultyDirectoryContent() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-[#15243A]">Danh mục Giảng viên</h1>
-          <p className="text-sm text-[#59697D]">
-            Dữ liệu PostgreSQL thực tế • M1 giữ UNKNOWN nếu chưa xác minh D04 •{" "}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Danh mục Giảng viên</h1>
+            {query.data ? (
+              <span className="rounded-full border border-[#CBD5E1] bg-white px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#0F2D4E]">
+                {query.data.total.toLocaleString("vi-VN")} giảng viên
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-0.5 text-sm text-[#475569]">
+            Danh mục giảng viên đồng bộ theo TKB chính thức toàn trường •{" "}
             {query.data?.as_of ? `Cập nhật: ${new Date(query.data.as_of).toLocaleTimeString("vi-VN")}` : ""}
           </p>
         </div>
@@ -641,7 +648,7 @@ function FacultyDirectoryContent() {
       ) : null}
 
       {/* Filters Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap gap-1.5">
           {FILTER_CHIPS.map((chip) => (
             <button
@@ -651,10 +658,10 @@ function FacultyDirectoryContent() {
                 setM1Filter(chip.value);
                 setPage(1);
               }}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+              className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
                 m1Filter === chip.value
-                  ? "bg-[#12365A] text-white"
-                  : "border border-[#E2E8F0] bg-[#F6F8FB] text-[#59697D] hover:text-[#15243A]"
+                  ? "bg-[#0F2D4E] text-white shadow-2xs"
+                  : "border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]"
               }`}
             >
               {chip.label}
@@ -671,9 +678,9 @@ function FacultyDirectoryContent() {
                 setDepartmentFilter(e.target.value);
                 setPage(1);
               }}
-              className="h-9 rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs text-[#15243A]"
+              className="h-9 max-w-[230px] truncate rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-xs font-medium text-[#0F172A]"
             >
-              <option value="">Tất cả khoa cho phép</option>
+              <option value="">Tất cả khoa / viện ({departments.length})</option>
               {departments.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -683,7 +690,7 @@ function FacultyDirectoryContent() {
           ) : null}
 
           <div className="relative w-full sm:w-64">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#59697D]" />
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#64748B]" />
             <input
               type="search"
               value={searchInput}
@@ -692,7 +699,7 @@ function FacultyDirectoryContent() {
                 setPage(1);
               }}
               placeholder="Tìm tên (có/không dấu) hoặc mã..."
-              className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-white pl-9 pr-3 text-xs outline-none focus:border-[#12365A]"
+              className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white pl-9 pr-3 text-xs text-[#0F172A] outline-none focus:border-[#0F2D4E]"
             />
           </div>
         </div>
@@ -710,13 +717,13 @@ function FacultyDirectoryContent() {
         />
       ) : (
         <div className="space-y-3">
-          <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
+          <div className="max-h-[70vh] overflow-auto rounded-xl border border-[#E2E8F0] bg-white shadow-2xs">
             <Table>
-              <TableHeader className="bg-[#F6F8FB]">
+              <TableHeader className="sticky top-0 z-10 bg-[#F8FAFC] shadow-[inset_0_-1px_0_#E2E8F0]">
                 {table.getHeaderGroups().map((hg) => (
                   <TableRow key={hg.id}>
                     {hg.headers.map((header) => (
-                      <TableHead key={header.id} className="whitespace-nowrap text-xs font-semibold text-[#59697D]">
+                      <TableHead key={header.id} className="whitespace-nowrap py-3 text-xs font-semibold text-[#475569]">
                         {header.isPlaceholder
                           ? null
                           : flexRender(header.column.columnDef.header, header.getContext())}

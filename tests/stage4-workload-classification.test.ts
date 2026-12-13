@@ -665,6 +665,15 @@ describe("DNU-FIC V1.1 Stage 4 — Workload Engine, Faculty Classification (D04)
         })
       );
       expect(cls1.status).toBe(200);
+      const classificationAudit = await prisma.auditLog.findFirst({
+        where: {
+          action: "FACULTY_CLASSIFICATION_UPDATED",
+          entityType: "lecturer_semester_profile",
+          entityId: semId,
+        },
+        select: { action: true },
+      });
+      expect(classificationAudit?.action).toBe("FACULTY_CLASSIFICATION_UPDATED");
 
       // Import M1 Excel roster: explicit VERIFIED_M1 matches, "Cơ hữu" MUST BE REJECTED
       const m1Buf = await createM1RosterWorkbook([
@@ -1000,6 +1009,8 @@ describe("DNU-FIC V1.1 Stage 4 — Workload Engine, Faculty Classification (D04)
       ]);
       expect(c1.status).toBe(200);
       expect(c2.status).toBe(200);
+      const confirmationIds = [...new Set((await Promise.all([c1.json(), c2.json()])).map((result) => result.id))];
+      expect(confirmationIds.length).toBeGreaterThan(0);
 
       // Weekly bulk confirm on Week 19
       const bulkRes = await confirmationsBulkPost(
@@ -1087,20 +1098,33 @@ describe("DNU-FIC V1.1 Stage 4 — Workload Engine, Faculty Classification (D04)
       expect(reimportRow.confirmed_periods).toBeGreaterThan(0);
 
       // Audit logs recorded for Stage 4 operations
-      const auditCount = await prisma.auditLog.count({
-        where: {
-          action: {
-            in: [
-              "FACULTY_CLASSIFICATION_UPDATED",
-              "WORKLOAD_POLICY_DRAFT_CREATED",
-              "WORKLOAD_POLICY_APPROVED",
-              "TEACHING_CONFIRMATION_UPDATED",
-              "TEACHING_CONFIRMATION_WEEK_BULK",
-            ],
+      const semester = await prisma.semester.findUniqueOrThrow({ where: { id: semId }, select: { code: true } });
+      const expectedAuditActions = [
+        "POLICY_DRAFT_CREATED",
+        "POLICY_APPROVED",
+        "TEACHING_CONFIRMATION_UPDATED",
+        "TEACHING_CONFIRMATION_BULK",
+      ];
+      const auditActions = await prisma.auditLog.findMany({
+        where: { OR: [
+          { action: "POLICY_DRAFT_CREATED", entityType: "policy_version", entityId: pol.id },
+          { action: "POLICY_APPROVED", entityType: "policy_version", entityId: pol.id },
+          {
+            action: "TEACHING_CONFIRMATION_UPDATED",
+            entityType: "teaching_confirmation",
+            entityId: { in: confirmationIds },
           },
-        },
+          {
+            action: "TEACHING_CONFIRMATION_BULK",
+            entityType: "teaching_confirmation",
+            entityId: semId,
+            scope: `SEMESTER:${semester.code}:WEEK:19`,
+          },
+        ] },
+        select: { action: true },
       });
-      expect(auditCount).toBeGreaterThanOrEqual(4);
+      const observedAuditActions = [...new Set(auditActions.map(({ action }) => action))].sort();
+      expect(observedAuditActions).toEqual([...expectedAuditActions].sort());
     });
 
     it("8. Golden Case Lê Công Hiếu against real TKB workbook (14 rows, 135 planned periods, 27 sessions, 3 courses, 6 sections, Week 19 = 20 periods / 4 sessions, 0 confirmed, UNKNOWN M1, POLICY_NOT_CONFIGURED)", async () => {

@@ -345,10 +345,10 @@ export default function WorkloadPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#15243A]">Giờ giảng &amp; Định mức điều hành</h1>
-          <p className="text-sm text-[#59697D]">
+          <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Giờ giảng &amp; Định mức điều hành</h1>
+          <p className="mt-0.5 text-sm text-[#475569]">
             {data?.semester
-              ? `${data.semester.name} (${data.semester.academicYearCode}) · Cập nhật 30 giây/lần`
+              ? `${data.semester.name} (${data.semester.academicYearCode}) · Tự động đồng bộ 30 giây`
               : "Theo dõi khối lượng giờ giảng, giờ quy đổi chuẩn, định mức và vượt giờ."}
           </p>
         </div>
@@ -378,7 +378,7 @@ export default function WorkloadPage() {
       </div>
 
       {/* Filters */}
-      <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-2xs sm:grid-cols-2 lg:grid-cols-6">
         <div>
           <label className="mb-1 block text-[11px] font-semibold text-[#59697D]">Năm học</label>
           <select
@@ -437,7 +437,7 @@ export default function WorkloadPage() {
             onChange={(e) => setDepartmentId(e.target.value)}
             className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs text-[#15243A]"
           >
-            <option value="">Tất cả đơn vị được phân quyền</option>
+            <option value="">Tất cả đơn vị ({departments.length})</option>
             {departments.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -741,25 +741,25 @@ export default function WorkloadPage() {
           </div>
 
           {/* 9-Column TanStack Table */}
-          <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
+          <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-2xs">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
-              <div className="text-sm font-semibold text-[#15243A]">
-                Bảng chi tiết khối lượng giảng viên ({filteredItems.length} hồ sơ)
+              <div className="text-sm font-semibold text-[#0F172A]">
+                Bảng chi tiết khối lượng giảng viên ({filteredItems.length.toLocaleString("vi-VN")} hồ sơ)
               </div>
               {statusFilter !== "ALL" ? (
                 <button
                   type="button"
                   onClick={() => setStatusFilter("ALL")}
-                  className="rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-medium text-[#12365A]"
+                  className="rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-medium text-[#0F2D4E]"
                 >
                   Đang lọc: {statusFilter} ×
                 </button>
               ) : null}
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="max-h-[65vh] overflow-auto">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-[#E2E8F0] bg-[#F6F8FB] text-xs font-semibold text-[#59697D]">
+                <thead className="sticky top-0 z-10 border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569] shadow-[inset_0_-1px_0_#E2E8F0]">
                   {table.getHeaderGroups().map((hg) => (
                     <tr key={hg.id}>
                       {hg.headers.map((header) => (

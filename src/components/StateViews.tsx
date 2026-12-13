@@ -1,8 +1,9 @@
 "use client";
 
 import React from "react";
-import { AlertCircle, Lock, ShieldAlert } from "lucide-react";
+import { AlertCircle, CheckCircle2, Lock, ShieldAlert } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/lib/auth-context";
 
 const TONE_CLASSES: Record<string, string> = {
   VERIFIED_M1: "bg-emerald-50 text-[#166534] border-emerald-200",
@@ -94,7 +95,7 @@ export function StatusChip({
     : (status ? TONE_CLASSES[status] : undefined) ?? "bg-slate-100 text-[#59697D] border-slate-300";
   const text = label ?? (status ? LABELS[status] ?? status : "");
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${cls}`}>
+    <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${cls}`}>
       {text}
     </span>
   );
@@ -163,6 +164,13 @@ export function ForbiddenState({ message = "Bạn không có quyền truy cập 
   );
 }
 
+const ACTIVE_POLICY_STATES = new Set(["APPROVED", "CONFIGURED", "STANDARD_DNU", "OPEN"]);
+
+function isDecisionActive(policyStatus: Record<string, string>, decisionId: string): boolean {
+  const entry = Object.entries(policyStatus).find(([k]) => k === decisionId || k.startsWith(`${decisionId}_`));
+  return entry ? ACTIVE_POLICY_STATES.has(entry[1]) : false;
+}
+
 export function PolicyPendingNotice({
   decisionIds,
   title,
@@ -172,21 +180,39 @@ export function PolicyPendingNotice({
   title: string;
   description: string;
 }) {
+  const { policyStatus } = useAuth();
+  const allActive = decisionIds.length > 0 && decisionIds.every((id) => isDecisionActive(policyStatus, id));
+
   return (
-    <div className="rounded-xl border border-[#E2E8F0] bg-white p-5">
+    <div
+      className={`rounded-xl border bg-white p-5 ${
+        allActive ? "border-emerald-200 bg-emerald-50/30" : "border-[#E2E8F0]"
+      }`}
+    >
       <div className="flex items-start gap-3">
-        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#92400E]" />
+        {allActive ? (
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+        ) : (
+          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#92400E]" />
+        )}
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-semibold text-[#15243A]">{title}</h3>
-            {decisionIds.map((id) => (
-              <span
-                key={id}
-                className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-[#92400E]"
-              >
-                Chờ phê duyệt {id}
-              </span>
-            ))}
+            {decisionIds.map((id) => {
+              const active = isDecisionActive(policyStatus, id);
+              return (
+                <span
+                  key={id}
+                  className={`rounded border px-2 py-0.5 text-xs font-medium ${
+                    active
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-amber-200 bg-amber-50 text-[#92400E]"
+                  }`}
+                >
+                  {active ? `Đã áp dụng ${id}` : `Chờ phê duyệt ${id}`}
+                </span>
+              );
+            })}
           </div>
           <p className="mt-1 text-sm text-[#59697D]">{description}</p>
         </div>

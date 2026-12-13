@@ -961,3 +961,151 @@ model ScheduleCoordinationRequest {
   @@index([assignmentId], map: "ix_coord_req_assignment")
   @@map("schedule_coordination_requests")
 }
+
+model EssoftRoster {
+  scope      String   @id
+  sourceAt   DateTime @db.Timestamptz(3)
+  syncedAt   DateTime @updatedAt @db.Timestamptz(3)
+  students   Json
+
+  @@map("essoft_rosters")
+}
+
+model EssoftAcademicSummary {
+  scope     String   @id
+  sourceAt  DateTime @db.Timestamptz(3)
+  syncedAt  DateTime @updatedAt @db.Timestamptz(3)
+  payload   Json
+
+  @@map("essoft_academic_summaries")
+}
+
+model EssoftSummaryHistory {
+  observations EssoftObservation[]
+  hash     String   @id @db.VarChar(64)
+  scope    String
+  sourceAt DateTime @db.Timestamptz(3)
+  syncedAt DateTime @db.Timestamptz(3)
+  payload  Json
+
+  @@index([scope, sourceAt(sort: Desc)], map: "ix_essoft_history_scope_time")
+  @@map("essoft_summary_history")
+}
+
+
+model EssoftObservation {
+  id              String @id @db.VarChar(64)
+  runId           String? @unique @db.Uuid
+  payloadHash     String @db.VarChar(64)
+  contentHash     String @db.VarChar(64)
+  previousId      String? @db.VarChar(64)
+  generatedAt     String
+  startedAt       DateTime? @db.Timestamptz(3)
+  endedAt         DateTime @db.Timestamptz(3)
+  sourceUpdatedAt DateTime? @db.Timestamptz(3)
+  importedAt      DateTime @db.Timestamptz(3)
+  scope           String
+  status          String
+  schemaVersion   String
+  metricVersion   String
+  classCount      Int
+  studentCount    Int
+  anomalyCount    Int
+
+  document        EssoftSummaryHistory @relation(fields: [payloadHash], references: [hash], onDelete: Restrict, onUpdate: NoAction)
+  previous        EssoftObservation? @relation("ObservationChain", fields: [previousId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  subsequent      EssoftObservation[] @relation("ObservationChain")
+
+  @@index([scope, endedAt(sort: Desc)], map: "ix_essoft_observations_scope_time")
+  @@index([scope, contentHash], map: "ix_essoft_observations_content")
+  @@map("essoft_observations")
+}
+
+model EssoftCollectionAttempt {
+  runId      String @id @db.Uuid
+  scope      String
+  startedAt  DateTime? @db.Timestamptz(3)
+  endedAt    DateTime @db.Timestamptz(3)
+  importedAt DateTime @default(now()) @db.Timestamptz(3)
+  status     String
+  reason     String
+
+  @@index([scope, endedAt(sort: Desc)], map: "ix_essoft_attempts_scope_time")
+  @@map("essoft_collection_attempts")
+}
+
+model EssoftAcademicReport {
+  id          String @id @db.Uuid
+  generatedAt DateTime @default(now()) @map("generated_at") @db.Timestamptz(6)
+  metadata    Json
+  archive     EssoftAcademicReportArchive?
+
+  @@index([generatedAt(sort: Desc)], map: "ix_essoft_reports_generated_at")
+  @@map("essoft_academic_reports")
+}
+
+model EssoftAcademicReportArchive {
+  reportId          String   @id @map("report_id") @db.Uuid
+  reportType        String   @map("report_type")
+  periodStart       DateTime @map("period_start") @db.Date
+  periodEnd         DateTime @map("period_end") @db.Date
+  scope             String
+  scopeVersion      String   @map("scope_version")
+  cohort            Int?
+  seriesKey         String   @map("series_key") @db.Char(64)
+  inputHash         String   @map("input_hash") @db.Char(64)
+  revision          Int
+  supersedesReportId String? @map("supersedes_report_id") @db.Uuid
+  report            EssoftAcademicReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  supersedes        EssoftAcademicReportArchive? @relation("ReportRevision", fields: [supersedesReportId], references: [reportId], onDelete: Restrict)
+  revisions         EssoftAcademicReportArchive[] @relation("ReportRevision")
+  artifact          EssoftAcademicReportArtifact?
+  events            EssoftAcademicReportEvent[]
+  exportEvents      EssoftAcademicReportExportEvent[]
+
+  @@unique([seriesKey, inputHash], map: "uq_essoft_report_archive_input")
+  @@unique([seriesKey, revision], map: "uq_essoft_report_archive_revision")
+  @@index([reportType, periodStart(sort: Desc)], map: "ix_essoft_report_archive_period")
+  @@map("essoft_academic_report_archive")
+}
+
+model EssoftAcademicReportArtifact {
+  reportId   String   @id @map("report_id") @db.Uuid
+  bytes      Bytes
+  checksum   String   @db.Char(64)
+  filename   String   @db.VarChar(120)
+  mediaType  String   @map("media_type") @db.VarChar(100)
+  sizeBytes  Int      @map("size_bytes")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  report     EssoftAcademicReportArchive @relation(fields: [reportId], references: [reportId], onDelete: Restrict)
+
+  @@map("essoft_academic_report_artifacts")
+}
+
+model EssoftAcademicReportEvent {
+  id        String   @id @db.Uuid
+  reportId  String   @map("report_id") @db.Uuid
+  status    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  details   Json
+  report    EssoftAcademicReportArchive @relation(fields: [reportId], references: [reportId], onDelete: Restrict)
+
+  @@index([reportId, createdAt(sort: Desc)], map: "ix_essoft_report_events_latest")
+  @@map("essoft_academic_report_events")
+}
+
+model EssoftAcademicReportExportEvent {
+  id         String   @id @db.Uuid
+  attemptId  String   @map("attempt_id") @db.Uuid
+  eventType  String   @map("event_type")
+  reportId   String?  @map("report_id") @db.Uuid
+  seriesKey  String   @map("series_key") @db.Char(64)
+  inputHash  String   @map("input_hash") @db.Char(64)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  details    Json
+  report     EssoftAcademicReportArchive? @relation(fields: [reportId], references: [reportId], onDelete: Restrict)
+
+  @@unique([attemptId, eventType], map: "uq_essoft_report_export_attempt_event")
+  @@index([createdAt(sort: Desc)], map: "ix_essoft_report_export_events_time")
+  @@map("essoft_academic_report_export_events")
+}

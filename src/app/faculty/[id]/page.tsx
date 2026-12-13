@@ -150,6 +150,10 @@ interface Faculty360Payload {
     publish_state: string;
     summary: {
       response_rate_percent: number;
+      overall_average?: number | null;
+      rating_label?: string | null;
+      employment_type?: string | null;
+      student_feedback_verbatim?: string | null;
       groups: Array<{ group_code: string; average_likert: number | null; response_count: number }>;
     } | null;
   }>;
@@ -290,17 +294,17 @@ function Faculty360Content() {
       </div>
 
       {/* Header Card */}
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-6">
+      <div className="rounded-xl border border-[#E2E8F0] bg-white p-6 shadow-2xs">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-[#15243A]">{data.full_name}</h1>
-            <p className="mt-1 text-sm text-[#59697D]">
-              Mã nhân sự: <span className="font-mono font-medium text-[#15243A]">{data.employee_code ?? "Chưa có mã"}</span> •{" "}
+            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">{data.full_name}</h1>
+            <p className="mt-1 text-sm text-[#475569]">
+              Mã nhân sự: <span className="font-mono font-semibold text-[#0F172A]">{data.employee_code ?? "Chưa có mã"}</span> •{" "}
               {data.degree ?? "Chưa rõ học vị"} • {data.specialization ?? "Chưa rõ chuyên môn"}
             </p>
-            <p className="mt-1 text-xs text-[#59697D]">
-              Khoa chủ quản (home_department):{" "}
-              <span className="font-medium text-[#15243A]">{data.department_name ?? "Chưa gán khoa"}</span>
+            <p className="mt-1 text-xs text-[#64748B]">
+              Khoa chủ quản:{" "}
+              <span className="font-medium text-[#0F172A]">{data.department_name ?? "Chưa gán khoa"}</span>
               {data.unit_name ? ` — ${data.unit_name}` : ""}
               {data.course_departments.length > 0
                 ? ` • Khoa quản lý môn phân công: ${data.course_departments.join(", ")}`
@@ -321,7 +325,7 @@ function Faculty360Content() {
       </div>
 
       {/* 5 Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[#E2E8F0] bg-white px-4 pt-2 rounded-t-xl">
+      <div className="flex flex-wrap gap-2 rounded-t-xl border-b border-[#E2E8F0] bg-white px-4 pt-2 shadow-2xs">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -329,8 +333,8 @@ function Faculty360Content() {
             onClick={() => setActiveTab(t.key)}
             className={`border-b-2 px-3 py-3 text-sm font-medium transition ${
               activeTab === t.key
-                ? "border-[#12365A] text-[#12365A]"
-                : "border-transparent text-[#59697D] hover:text-[#15243A]"
+                ? "border-[#0F2D4E] font-semibold text-[#0F2D4E]"
+                : "border-transparent text-[#64748B] hover:text-[#0F172A]"
             }`}
           >
             {t.label}
@@ -342,39 +346,43 @@ function Faculty360Content() {
       {activeTab === "overview" ? (
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-              <div className="text-xs text-[#59697D]">Tổng tiết kế hoạch kỳ</div>
-              <div className="mt-1 text-2xl font-bold text-[#12365A]">{data.assigned_periods}</div>
-              <div className="text-xs text-[#59697D]">
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-2xs">
+              <div className="text-xs font-medium text-[#64748B]">Tổng tiết kế hoạch kỳ</div>
+              <div className="mt-1.5 text-2xl font-bold tabular-nums text-[#0F2D4E]">
+                {data.assigned_periods.toLocaleString("vi-VN")}
+              </div>
+              <div className="text-xs text-[#64748B]">
                 {data.course_count} học phần • {data.section_count} lớp học phần
               </div>
             </div>
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-              <div className="text-xs text-[#59697D]">Tuần {data.selected_week_no ?? "chọn"}</div>
-              <div className="mt-1 text-2xl font-bold text-[#FF6900]">{data.week_planned_periods} tiết</div>
-              <div className="text-xs text-[#59697D]">{data.week_sessions_count} buổi theo kế hoạch</div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-2xs">
+              <div className="text-xs font-medium text-[#64748B]">Tuần {data.selected_week_no ?? "chọn"}</div>
+              <div className="mt-1.5 text-2xl font-bold tabular-nums text-[#EA580C]">
+                {data.week_planned_periods.toLocaleString("vi-VN")} tiết
+              </div>
+              <div className="text-xs text-[#64748B]">{data.week_sessions_count} buổi theo kế hoạch</div>
             </div>
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-              <div className="text-xs text-[#59697D]">Giờ chuẩn &amp; Định mức (D05)</div>
-              <div className="mt-1 text-xl font-bold text-[#12365A]">
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-2xs">
+              <div className="text-xs font-medium text-[#64748B]">Giờ chuẩn &amp; Định mức (D05)</div>
+              <div className="mt-1.5 text-xl font-bold tabular-nums text-[#0F2D4E]">
                 {data.planned_equivalent_hours !== null && data.planned_equivalent_hours !== undefined
                   ? `${data.planned_equivalent_hours} g DK`
                   : "Chưa cấu hình"}
               </div>
-              <div className="text-xs text-[#59697D]">
+              <div className="text-xs text-[#64748B]">
                 {data.adjusted_target !== null && data.adjusted_target !== undefined
                   ? `Định mức: ${data.adjusted_target} g · XN: ${data.confirmed_equivalent_hours ?? 0} g`
-                  : "Không tự suy diễn khi thiếu D05"}
+                  : "Chờ cấu hình quy định giờ chuẩn"}
               </div>
             </div>
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-              <div className="text-xs text-[#59697D]">Lịch hôm nay ({data.today_date_ict})</div>
-              <div className="mt-1 text-lg font-bold text-[#15243A]">
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-2xs">
+              <div className="text-xs font-medium text-[#64748B]">Lịch hôm nay ({data.today_date_ict})</div>
+              <div className="mt-1.5 text-lg font-bold tabular-nums text-[#0F172A]">
                 {data.today_sessions.length > 0
                   ? `${data.today_sessions.length} buổi kế hoạch`
                   : "Chưa ghi nhận"}
               </div>
-              <div className="text-xs text-[#59697D]">Múi giờ Asia/Ho_Chi_Minh</div>
+              <div className="text-xs text-[#64748B]">Múi giờ Việt Nam (ICT)</div>
             </div>
           </div>
 
@@ -727,10 +735,9 @@ function Faculty360Content() {
       {activeTab === "survey" ? (
         <div className="space-y-4">
           {!data.survey_results || data.survey_results.length === 0 ? (
-            <PolicyPendingNotice
-              decisionIds={["D09"]}
+            <EmptyState
               title="Chưa có dữ liệu khảo sát người học cho giảng viên trong học kỳ này"
-              description="Không tự tạo điểm số giả lập. Khảo sát chỉ hiển thị khi có đợt khảo sát hợp lệ được mở tại /quality."
+              description="Giảng viên này chưa nằm trong danh sách báo cáo khảo sát PDF hiện tại hoặc chưa có đợt khảo sát hợp lệ được công bố."
             />
           ) : (
             data.survey_results.map((sr) => (
@@ -752,16 +759,52 @@ function Faculty360Content() {
                     Kết quả chi tiết tạm ẩn (WITHHELD_SMALL_SAMPLE) vì chưa đạt ngưỡng mẫu tối thiểu để bảo vệ ẩn danh sinh viên.
                   </div>
                 ) : (
-                  <div className="h-56 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={sr.summary.groups}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                        <XAxis dataKey="group_code" tick={{ fontSize: 10, fill: "#59697D" }} />
-                        <YAxis domain={[0, 5]} tick={{ fontSize: 11, fill: "#59697D" }} />
-                        <Tooltip />
-                        <Bar dataKey="average_likert" name="Điểm TB (1–5)" fill="#12365A" radius={[4, 4, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                        <div className="text-[11px] font-medium text-[#59697D]">Điểm TB khảo sát</div>
+                        <div className="mt-1 text-xl font-bold tabular-nums text-[#0F2D4E]">
+                          {typeof sr.summary.overall_average === "number"
+                            ? `${sr.summary.overall_average.toFixed(2)} / 5.00`
+                            : "—"}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                        <div className="text-[11px] font-medium text-[#59697D]">Xếp loại khảo sát</div>
+                        <div className="mt-1 text-base font-semibold text-emerald-700">
+                          {sr.summary.rating_label ?? "Đạt chuẩn"}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                        <div className="text-[11px] font-medium text-[#59697D]">Phân loại trong báo cáo</div>
+                        <div className="mt-1 text-base font-semibold text-[#15243A]">
+                          {sr.summary.employment_type ?? "Giảng viên CNTT"}
+                        </div>
+                      </div>
+                    </div>
+
+                    {sr.summary.student_feedback_verbatim ? (
+                      <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                        <h4 className="mb-1.5 text-xs font-semibold text-[#0F2D4E]">
+                          Nhận xét của sinh viên (Bảng 2C)
+                        </h4>
+                        <div className="whitespace-pre-line text-xs leading-relaxed text-[#334155]">
+                          {sr.summary.student_feedback_verbatim}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    <div className="h-56 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={sr.summary.groups}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                          <XAxis dataKey="group_code" tick={{ fontSize: 10, fill: "#59697D" }} />
+                          <YAxis domain={[0, 5]} tick={{ fontSize: 11, fill: "#59697D" }} />
+                          <Tooltip />
+                          <Bar dataKey="average_likert" name="Điểm TB (1–5)" fill="#12365A" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
                   </div>
                 )}
               </div>
@@ -774,10 +817,9 @@ function Faculty360Content() {
       {activeTab === "evaluation" ? (
         <div className="space-y-4">
           {!data.evaluation_summary ? (
-            <PolicyPendingNotice
-              decisionIds={["D10"]}
+            <EmptyState
               title="Chưa có hồ sơ đánh giá học kỳ cho giảng viên này"
-              description="Mở đợt đánh giá và tạo phiếu tự đánh giá tại phân hệ Khảo sát & Đánh giá (/quality)."
+              description="Tạo hoặc mở đợt đánh giá tại phân hệ Khảo sát & Đánh giá (/quality) khi giảng viên đủ điều kiện."
             />
           ) : (
             <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4">

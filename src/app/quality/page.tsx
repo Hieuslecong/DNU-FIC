@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
   FileEdit,
+  FileUp,
   Plus,
   RefreshCw,
   ShieldAlert,
@@ -184,26 +186,35 @@ export default function QualityPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#15243A]">Khảo sát &amp; Đánh giá Giảng viên</h1>
-          <p className="text-sm text-[#59697D]">
+          <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Khảo sát &amp; Đánh giá Giảng viên</h1>
+          <p className="mt-0.5 text-sm text-[#475569]">
             {data?.semester
-              ? `${data.semester.name} (${data.semester.code}) • Quy trình 3 cấp & Bảo mật ẩn danh (D09–D10)`
+              ? `${data.semester.name} • Quy trình đánh giá 3 cấp & Bảo mật ẩn danh (D09–D10)`
               : "Quản trị chất lượng giảng dạy, khảo sát người học và đánh giá học kỳ."}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => summaryQuery.refetch()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#15243A] hover:bg-[#F8FAFC]"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${summaryQuery.isFetching ? "animate-spin" : ""}`} />
-          Làm mới
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/settings?tab=documents"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0F2D4E] px-3 text-xs font-semibold text-white shadow-2xs transition hover:bg-[#12365A]"
+          >
+            <FileUp className="h-3.5 w-3.5 text-[#F26722]" />
+            Cập nhật tài liệu (PDF / Excel)
+          </Link>
+          <button
+            type="button"
+            onClick={() => summaryQuery.refetch()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#0F172A] shadow-2xs transition hover:bg-slate-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${summaryQuery.isFetching ? "animate-spin text-[#EA580C]" : "text-[#475569]"}`} />
+            Làm mới
+          </button>
+        </div>
       </div>
 
       {/* 3 Required Tabs inside /quality */}
-      <div className="flex gap-3 overflow-x-auto whitespace-nowrap rounded-t-xl border-b border-[#E2E8F0] bg-white px-4">
+      <div className="flex gap-3 overflow-x-auto whitespace-nowrap rounded-t-xl border-b border-[#E2E8F0] bg-white px-4 shadow-2xs">
         {[
           { id: "overview" as const, label: "1. Tổng quan" },
           { id: "surveys" as const, label: "2. Khảo sát" },
@@ -215,8 +226,8 @@ export default function QualityPage() {
             onClick={() => setActiveTab(t.id)}
             className={`border-b-2 px-3 py-3 text-sm font-medium transition ${
               activeTab === t.id
-                ? "border-[#12365A] text-[#12365A]"
-                : "border-transparent text-[#59697D] hover:text-[#15243A]"
+                ? "border-[#0F2D4E] font-semibold text-[#0F2D4E]"
+                : "border-transparent text-[#64748B] hover:text-[#0F172A]"
             }`}
           >
             {t.label}
@@ -326,9 +337,9 @@ export default function QualityPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 lg:col-span-7">
-                <h2 className="text-sm font-semibold text-[#15243A]">Phân bố trạng thái hồ sơ đánh giá</h2>
-                <p className="mb-3 text-xs text-[#59697D]">Theo dõi tiến độ nộp tự đánh giá, nhận xét và phê duyệt</p>
+              <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-2xs lg:col-span-7">
+                <h2 className="text-sm font-semibold text-[#0F172A]">Phân bố trạng thái hồ sơ đánh giá</h2>
+                <p className="mb-3 text-xs text-[#64748B]">Theo dõi tiến độ nộp tự đánh giá, nhận xét và phê duyệt</p>
                 {data.status_breakdown.length === 0 ? (
                   <EmptyState
                     title="Chưa phát sinh hồ sơ đánh giá"
@@ -338,11 +349,14 @@ export default function QualityPage() {
                   <div className="h-60 w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={data.status_breakdown}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                        <XAxis dataKey="status" tick={{ fontSize: 10, fill: "#59697D" }} />
-                        <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#59697D" }} />
-                        <Tooltip />
-                        <Bar dataKey="count" name="Số hồ sơ" fill="#12365A" radius={[4, 4, 0, 0]} />
+                        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#E2E8F0" />
+                        <XAxis dataKey="status" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#475569" }} />
+                        <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#475569" }} />
+                        <Tooltip
+                          cursor={{ fill: "#F1F5F9" }}
+                          contentStyle={{ borderRadius: "10px", borderColor: "#E2E8F0", fontSize: "12px" }}
+                        />
+                        <Bar dataKey="count" name="Số hồ sơ" fill="#0F2D4E" radius={[6, 6, 0, 0]} maxBarSize={48} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>

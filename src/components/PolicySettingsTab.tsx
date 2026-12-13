@@ -192,13 +192,38 @@ export function PolicySettingsTab() {
     },
   });
 
+  const approvedPolicies = (policiesQuery.data ?? []).filter((p) => p.status === "APPROVED");
+
   return (
     <div className="space-y-6">
-      <PolicyPendingNotice
-        decisionIds={["D05"]}
-        title="Quy định giờ giảng theo văn bản chính thức (D05)"
-        description="Mọi quy định giờ giảng đều phải qua chu trình DRAFT → Preview Impact → APPROVED. Không dùng một định mức chung cho mọi nhóm giảng viên và không tự động chia đôi định mức năm học."
-      />
+      {approvedPolicies.length > 0 ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-5">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-[#15243A]">Đang áp dụng quy định giờ giảng D05</h3>
+                <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                  Đã phê duyệt D05
+                </span>
+              </div>
+              <p className="mt-1 text-sm text-[#59697D]">
+                Đang áp dụng {approvedPolicies.length} phiên bản quy định được phê duyệt:{" "}
+                <span className="font-medium text-[#15243A]">
+                  {approvedPolicies.map((p) => p.name).join("; ")}
+                </span>
+                .
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <PolicyPendingNotice
+          decisionIds={["D05"]}
+          title="Quy định giờ giảng theo văn bản chính thức (D05)"
+          description="Mọi quy định giờ giảng đều phải qua chu trình DRAFT → Preview Impact → APPROVED. Không dùng một định mức chung cho mọi nhóm giảng viên và không tự động chia đôi định mức năm học."
+        />
+      )}
 
       {feedback ? (
         <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-[#12365A]">

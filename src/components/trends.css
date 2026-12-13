@@ -1,0 +1,101 @@
+:root {
+  --at-empty: #f4f4f4;
+  --at-contrast: #96500a;
+  --at-label: #394966;
+  --at-text: #435370;
+  --at-focus: #111;
+  --at-track: #f0f3f9;
+  --at-axis: #475569;
+}
+.ac .at-controls {
+  align-items: flex-end;
+}
+.at-controls label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--at-label);
+  min-width: 0;
+}
+.at-controls select {
+  max-width: 255px;
+}
+.ac .at-summary p {
+  padding: 0 16px 12px;
+  font-size: 13px;
+  color: var(--at-text);
+}
+.ac .at-kpis {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.at-kpis strong {
+  margin: 4px 0;
+}
+.at-chart {
+  overflow: auto;
+  padding: 4px 12px;
+}
+.at-chart svg {
+  min-width: 100%;
+  display: block;
+}
+.at-chart circle:focus {
+  stroke: var(--at-focus);
+  stroke-width: 3;
+}
+.ac .at-rank {
+  grid-template-columns: 125px 1fr 135px;
+}
+.at-rank span:nth-child(2) {
+  height: 14px;
+  position: relative;
+  background: var(--at-track);
+}
+.at-rank span:nth-child(2)::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  height: 100%;
+  border-left: 1px solid var(--at-axis);
+}
+.at-rank i {
+  position: absolute;
+  height: 100%;
+  background: var(--ink);
+}
+@media (max-width: 1100px) {
+  .ac .at-kpis {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 660px) {
+  .ac nav {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .ac .at-kpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .ac .at-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .at-controls select,
+  .at-controls input {
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+  }
+  .ac .at-rank {
+    grid-template-columns: 96px 1fr 100px;
+    padding: 8px;
+  }
+}
+
+.at-controls button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.at-controls button:active {
+  background: var(--at-track);
+}

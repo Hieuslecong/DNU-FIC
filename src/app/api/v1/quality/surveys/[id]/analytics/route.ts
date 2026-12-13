@@ -95,6 +95,23 @@ export async function GET(
     orderBy: { semester: { startDate: "asc" } },
   });
 
+  const summaryObj =
+    agg?.summaryJson && typeof agg.summaryJson === "object"
+      ? (agg.summaryJson as Record<string, unknown>)
+      : null;
+
+  const fallbackPdfComments =
+    approvedAnswers.length === 0 && typeof summaryObj?.student_feedback_verbatim === "string" && summaryObj.student_feedback_verbatim.trim()
+      ? [
+          {
+            id: `${campaign.id}-pdf-2c`,
+            question_code: "Q23_1",
+            group_code: "BẢNG 2C (PDF)",
+            text: summaryObj.student_feedback_verbatim,
+          },
+        ]
+      : [];
+
   return NextResponse.json({
     campaign: {
       id: campaign.id,
@@ -112,12 +129,15 @@ export async function GET(
     eligible_count: eligibleCount,
     min_responses_to_publish: campaign.minResponsesToPublish,
     summary: agg?.summaryJson ?? null,
-    moderated_comments: approvedAnswers.map((a) => ({
-      id: a.id,
-      question_code: a.question.code,
-      group_code: a.question.groupCode,
-      text: a.redactedText,
-    })),
+    moderated_comments:
+      approvedAnswers.length > 0
+        ? approvedAnswers.map((a) => ({
+            id: a.id,
+            question_code: a.question.code,
+            group_code: a.question.groupCode,
+            text: a.redactedText,
+          }))
+        : fallbackPdfComments,
     semester_trend: historyAggs.map((h) => ({
       semester_code: h.semester.code,
       valid_response_count: h.validResponseCount,
